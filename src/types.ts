@@ -189,6 +189,30 @@ export type Business = {
   closeMin: number
 }
 
+export type AccessRole = 'owner' | 'partner' | 'employee'
+
+export type AccessPerson = {
+  userId: string
+  email: string
+  name: string
+  role: AccessRole
+}
+
+export type SalonInvite = {
+  id: string
+  email: string
+  role: 'partner' | 'employee'
+  createdAt: string
+}
+
+export type PendingInvite = {
+  id: string
+  businessName: string
+  email: string
+  role: 'partner' | 'employee'
+  createdAt: string
+}
+
 export type Session = {
   email: string
   name: string
@@ -213,6 +237,9 @@ export type State = {
   waitlist: WaitEntry[]
   staffPrices: StaffPrice[]
   giftCards: GiftCard[]
+  members: AccessPerson[]
+  invites: SalonInvite[]
+  pendingInvite: PendingInvite | null
 }
 
 export type CheckoutRequest = {

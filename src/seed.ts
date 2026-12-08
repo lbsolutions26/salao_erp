@@ -231,6 +231,9 @@ export function seedState(): State {
     waitlist: [waitBeatriz(today, byId('cli_beatriz'))],
     staffPrices: [{ staffId: 'stf_diego', serviceId: 'srv_limpeza', price: 220 }],
     giftCards: [{ id: 'gift_lume', code: 'LUME30', initial: 30, balance: 30, clientId: null, createdAt: `${today}T08:00:00` }],
+    members: [],
+    invites: [],
+    pendingInvite: null,
   }
 }
 
@@ -267,6 +270,9 @@ export function blankState(session: Session): State {
     waitlist: [],
     staffPrices: [],
     giftCards: [],
+    members: [],
+    invites: [],
+    pendingInvite: null,
   }
 }
 

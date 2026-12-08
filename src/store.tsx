@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { nameFromEmail, nowStamp, ymd } from './format'
 import { loadLocal } from './local'
 import { commissionFor } from './money'
-import { bookPublic, confirmEmailCode, onSyncError, pullPublic, pullSalon, schedulePush, sendEmailCode, signOutRemote, watchAuth } from './remote'
+import { acceptInvite, bookPublic, confirmEmailCode, createInvite, loadAccess, onSyncError, pullPublic, pullSalon, refreshSalon, removeMember, renameMe, revokeInvite, schedulePush, sendEmailCode, signOutRemote, watchAuth } from './remote'
 import { blankState, freshId, guestState, seedState } from './seed'
 import { supabaseConfig } from './supabase'
 import type { Appointment, CheckoutRequest, Client, CrmSettings, DocTemplate, GiftCard, Loyalty, Outreach, PayMethod, Product, Sale, Service, SignedDoc, Staff, StaffPrice, State, WaitEntry } from './types'
@@ -16,6 +16,10 @@ type Store = State & {
   login: (email: string, name: string) => void
   logout: () => void
   setSessionName: (name: string) => void
+  invitePerson: (email: string, role: 'partner' | 'employee') => Promise<string | null>
+  revokeInvite: (id: string) => Promise<string | null>
+  removeAccess: (userId: string) => Promise<string | null>
+  acceptPending: () => Promise<string | null>
   setBusiness: (patch: Partial<State['business']>) => void
   addStaff: (input: Omit<Staff, 'id'>) => void
   updateStaff: (id: string, patch: Partial<Staff>) => void
@@ -130,8 +134,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (supabaseConfig()) void signOutRemote()
         update((prev) => ({ ...prev, session: null }))
       },
-      setSessionName: (name) =>
-        update((prev) => (prev.session ? { ...prev, session: { ...prev.session, name } } : prev)),
+      setSessionName: (name) => {
+        update((prev) => (prev.session ? { ...prev, session: { ...prev.session, name } } : prev))
+        if (supabaseConfig()) void renameMe(name)
+      },
+      invitePerson: async (email, role) => {
+        const message = await createInvite(email, role)
+        if (message) return message
+        const access = await loadAccess()
+        setState((prev) => ({ ...prev, ...access }))
+        return null
+      },
+      revokeInvite: async (id) => {
+        const message = await revokeInvite(id)
+        if (message) return message
+        const access = await loadAccess()
+        setState((prev) => ({ ...prev, ...access }))
+        return null
+      },
+      removeAccess: async (userId) => {
+        const message = await removeMember(userId)
+        if (message) return message
+        const access = await loadAccess()
+        setState((prev) => ({ ...prev, ...access }))
+        return null
+      },
+      acceptPending: async () => {
+        const current = state.pendingInvite
+        const session = state.session
+        if (!current || !session) return 'Não há convite pendente.'
+        const message = await acceptInvite(current.id)
+        if (message) return message
+        setState(await refreshSalon(session.email, session.name))
+        return null
+      },
       setBusiness: (patch) => update((prev) => ({ ...prev, business: { ...prev.business, ...patch } })),
       addStaff: (input) => update((prev) => ({ ...prev, staff: [...prev.staff, { ...input, id: freshId() }] })),
       updateStaff: (id, patch) =>

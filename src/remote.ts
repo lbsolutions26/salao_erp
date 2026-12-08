@@ -3,7 +3,7 @@ import { nameFromEmail } from './format'
 import { loadLocal, localSalonRaw } from './local'
 import { blankState, freshId, guestState } from './seed'
 import { getSupabase } from './supabase'
-import type { Appointment, Client, GiftCard, PayMethod, Product, Sale, Service, Staff, State, Status } from './types'
+import type { AccessPerson, Appointment, Client, GiftCard, PayMethod, PendingInvite, Product, Sale, SalonInvite, Service, Staff, State, Status } from './types'
 
 let businessId = ''
 let latest: State | null = null
@@ -41,7 +41,49 @@ async function syncRows(table: string, rows: Record<string, unknown>[]) {
   }
 }
 
-async function ensureSalon(userId: string) {
+function mapMembers(rows: Record<string, unknown>[] | null): AccessPerson[] {
+  return (rows ?? []).map((row) => ({
+    userId: String(row.user_id ?? ''),
+    email: String(row.email ?? ''),
+    name: String(row.name ?? ''),
+    role: row.role === 'owner' || row.role === 'partner' || row.role === 'employee' ? row.role : 'employee',
+  }))
+}
+
+function mapInvites(rows: Record<string, unknown>[] | null): SalonInvite[] {
+  return (rows ?? []).map((row) => ({
+    id: String(row.id ?? ''),
+    email: String(row.email ?? ''),
+    role: row.role === 'partner' ? 'partner' : 'employee',
+    createdAt: String(row.created_at ?? ''),
+  }))
+}
+
+function isBareSalon(state: State) {
+  const name = state.business.name.trim()
+  return (
+    state.clients.length === 0 &&
+    state.appointments.length === 0 &&
+    state.sales.length === 0 &&
+    state.staff.length <= 1 &&
+    (name === 'Meu salão' || name === 'Seu salão' || name === '')
+  )
+}
+
+async function fillMemberEmail(userId: string, email: string) {
+  const supabase = getSupabase()
+  const mail = email.trim().toLowerCase()
+  if (!supabase || !mail) return
+  const { error } = await supabase.from('members').update({ email: mail }).eq('user_id', userId).eq('email', '')
+  fail(error, 'members')
+}
+
+function isOwnerHere(state: State, email: string) {
+  const mail = email.trim().toLowerCase()
+  return state.members.some((person) => person.email.toLowerCase() === mail && person.role === 'owner')
+}
+
+async function ensureSalon(userId: string, email = '') {
   const supabase = getSupabase()
   if (!supabase) throw new Error('Supabase sem configuração')
   const found = await supabase.from('members').select('business_id').eq('user_id', userId).maybeSingle()
@@ -53,7 +95,13 @@ async function ensureSalon(userId: string) {
   const id = freshId()
   const created = await supabase.from('businesses').insert({ id, name: 'Meu salão', phone: '', city: '', open_min: 480, close_min: 1200, demo: false })
   fail(created.error, 'businesses')
-  const member = await supabase.from('members').insert({ user_id: userId, business_id: id, role: 'owner' })
+  const member = await supabase.from('members').insert({
+    user_id: userId,
+    business_id: id,
+    role: 'owner',
+    email: email.toLowerCase(),
+    name: '',
+  })
   fail(member.error, 'members')
   const settings = await supabase.from('salon_settings').insert({ business_id: id, crm: {}, loyalty: {} })
   fail(settings.error, 'salon_settings')
@@ -105,7 +153,7 @@ async function readState(email: string, name: string): Promise<State> {
   const supabase = getSupabase()
   if (!supabase || !businessId) return guestState()
   const bid = businessId
-  const [business, settings, staff, services, prices, products, clients, appointments, sales, templates, documents, outreach, waitlist, gifts] =
+  const [business, settings, staff, services, prices, products, clients, appointments, sales, templates, documents, outreach, waitlist, gifts, members, invites] =
     await Promise.all([
       supabase.from('businesses').select('*').eq('id', bid).maybeSingle(),
       supabase.from('salon_settings').select('*').eq('business_id', bid).maybeSingle(),
@@ -121,8 +169,10 @@ async function readState(email: string, name: string): Promise<State> {
       supabase.from('outreach').select('*').eq('business_id', bid),
       supabase.from('waitlist').select('*').eq('business_id', bid),
       supabase.from('gift_cards').select('*').eq('business_id', bid),
+      supabase.from('members').select('*').eq('business_id', bid),
+      supabase.from('invites').select('*').eq('business_id', bid).is('accepted_at', null),
     ])
-  for (const result of [business, settings, staff, services, prices, products, clients, appointments, sales, templates, documents, outreach, waitlist, gifts]) {
+  for (const result of [business, settings, staff, services, prices, products, clients, appointments, sales, templates, documents, outreach, waitlist, gifts, members, invites]) {
     fail(result.error, 'leitura')
   }
   const biz = business.data
@@ -231,26 +281,77 @@ async function readState(email: string, name: string): Promise<State> {
       clientId: row.client_id ? String(row.client_id) : null,
       createdAt: String(row.created_at ?? ''),
     })),
+    members: mapMembers(members.data as Record<string, unknown>[] | null),
+    invites: mapInvites(invites.data as Record<string, unknown>[] | null),
+    pendingInvite: null,
+  }
+}
+
+async function fetchPending(): Promise<PendingInvite | null> {
+  const supabase = getSupabase()
+  if (!supabase) return null
+  const { data, error } = await supabase.rpc('my_pending_invites')
+  if (error || !Array.isArray(data) || !data[0]) return null
+  const row = data[0] as Record<string, unknown>
+  return {
+    id: String(row.id ?? ''),
+    businessName: String(row.business_name ?? 'Salão'),
+    email: String(row.email ?? ''),
+    role: row.role === 'partner' ? 'partner' : 'employee',
+    createdAt: String(row.created_at ?? ''),
+  }
+}
+
+export async function loadAccess() {
+  const supabase = getSupabase()
+  if (!supabase || !businessId) return { members: [] as AccessPerson[], invites: [] as SalonInvite[] }
+  const [members, invites] = await Promise.all([
+    supabase.from('members').select('*').eq('business_id', businessId),
+    supabase.from('invites').select('*').eq('business_id', businessId).is('accepted_at', null),
+  ])
+  fail(members.error, 'acessos')
+  fail(invites.error, 'convites')
+  return {
+    members: mapMembers(members.data as Record<string, unknown>[] | null),
+    invites: mapInvites(invites.data as Record<string, unknown>[] | null),
   }
 }
 
 export async function pullSalon(userId: string, email: string, name: string) {
-  await ensureSalon(userId)
-  const state = await readState(email, name || nameFromEmail(email))
+  const displayName = name || nameFromEmail(email)
+  await ensureSalon(userId, email)
+  await fillMemberEmail(userId, email)
+  let state = await readState(email, displayName)
+  let pending = await fetchPending()
+  if (pending && isOwnerHere(state, email) && isBareSalon(state)) {
+    const message = await acceptInvite(pending.id)
+    if (!message) {
+      pending = null
+      state = await readState(email, displayName)
+    }
+  }
   const empty = state.staff.length === 0 && state.clients.length === 0 && state.appointments.length === 0 && state.sales.length === 0
-  if (empty && localSalonRaw() && localStorage.getItem('frexa.imported') !== businessId) {
+  const ownerHere = isOwnerHere(state, email)
+  if (ownerHere && empty && localSalonRaw() && localStorage.getItem('frexa.imported') !== businessId) {
     const local = loadLocal()
-    const imported: State = { ...local, session: { email, name: name || nameFromEmail(email) } }
+    const imported: State = { ...local, session: { email, name: displayName }, pendingInvite: pending }
     await pushSalon(imported)
     localStorage.setItem('frexa.imported', businessId)
-    return imported
+    const access = await loadAccess()
+    return { ...imported, ...access }
   }
-  if (empty) {
-    const blank = blankState({ email, name: name || nameFromEmail(email) })
+  if (ownerHere && empty) {
+    const blank = blankState({ email, name: displayName })
     await pushSalon(blank)
-    return blank
+    const access = await loadAccess()
+    return { ...blank, pendingInvite: pending, ...access }
   }
-  return state
+  return { ...state, pendingInvite: pending }
+}
+
+export async function refreshSalon(email: string, name: string) {
+  const state = await readState(email, name || nameFromEmail(email))
+  return { ...state, pendingInvite: await fetchPending() }
 }
 
 export async function pullPublic() {
@@ -322,6 +423,49 @@ export async function bookPublic(input: {
   })
   if (error) return error.message
   return { id: String(data) }
+}
+
+function rpcError(error: { message: string } | null) {
+  return error ? error.message : null
+}
+
+export async function createInvite(email: string, role: 'partner' | 'employee') {
+  const supabase = getSupabase()
+  if (!supabase) return 'Os convites funcionam com o salão no Supabase.'
+  const { error } = await supabase.rpc('create_invite', { p_email: email, p_role: role })
+  return rpcError(error)
+}
+
+export async function revokeInvite(id: string) {
+  const supabase = getSupabase()
+  if (!supabase) return 'Supabase sem configuração'
+  const { error } = await supabase.rpc('revoke_invite', { p_id: id })
+  return rpcError(error)
+}
+
+export async function removeMember(userId: string) {
+  const supabase = getSupabase()
+  if (!supabase) return 'Supabase sem configuração'
+  const { error } = await supabase.rpc('remove_member', { p_user_id: userId })
+  return rpcError(error)
+}
+
+export async function acceptInvite(id: string) {
+  const supabase = getSupabase()
+  if (!supabase) return 'Supabase sem configuração'
+  const { data, error } = await supabase.rpc('accept_invite', { p_id: id })
+  if (error) return error.message
+  businessId = String(data ?? '')
+  return null
+}
+
+export async function renameMe(name: string) {
+  const supabase = getSupabase()
+  if (!supabase) return
+  const { data } = await supabase.auth.getUser()
+  const id = data.user?.id
+  if (!id) return
+  await supabase.from('members').update({ name }).eq('user_id', id)
 }
 
 export async function sendEmailCode(email: string) {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Checkout } from './components/Checkout'
 import { Icon, type IconName } from './components/Icon'
-import { initials } from './format'
+import { accessRoleLabel, initials } from './format'
 import { openClient } from './nav'
 import { StoreProvider, useStore } from './store'
 import { Booking } from './views/Booking'
@@ -40,9 +40,11 @@ function useHash() {
 
 function Root() {
   const hash = useHash()
-  const { session, business, clients, checkout, usingSupabase, ready, syncError } = useStore()
+  const { session, business, clients, checkout, usingSupabase, ready, syncError, pendingInvite, acceptPending } = useStore()
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
+  const [joining, setJoining] = useState(false)
+  const [joinError, setJoinError] = useState('')
 
   useEffect(() => {
     const page = NAV.find((item) => item.hash === hash)?.label
@@ -100,6 +102,30 @@ function Root() {
       </aside>
       <div className="main">
         {syncError ? <p className="warn">{syncError}</p> : null}
+        {session && pendingInvite ? (
+          <div className="invite-banner">
+            <p>
+              Você foi convidado para <strong>{pendingInvite.businessName}</strong> como {accessRoleLabel(pendingInvite.role).toLowerCase()}.
+              Este login passa a abrir esse salão.
+            </p>
+            {joinError ? <p className="warn">{joinError}</p> : null}
+            <button
+              type="button"
+              className="btn primary"
+              disabled={joining}
+              onClick={() => {
+                setJoining(true)
+                setJoinError('')
+                void acceptPending().then((message) => {
+                  setJoining(false)
+                  if (message) setJoinError(message)
+                })
+              }}
+            >
+              {joining ? 'Entrando…' : 'Entrar nesse salão'}
+            </button>
+          </div>
+        ) : null}
         <header className="topbar">
           <div className="top-title">
             <span className="top-mark">{mark}</span>

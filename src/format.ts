@@ -97,6 +97,12 @@ export function mailLink(email: string, subject: string, body: string) {
   return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 }
 
+export function accessRoleLabel(role: string) {
+  if (role === 'owner') return 'Dono'
+  if (role === 'partner') return 'Sócio'
+  return 'Empregado'
+}
+
 export function waLink(phone: string, text: string) {
   let d = digits(phone)
   if (!d) return ''

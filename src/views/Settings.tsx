@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fmtMin } from '../format'
+import { accessRoleLabel, fmtMin } from '../format'
 import { clearSupabaseConfig, saveSupabaseConfig } from '../supabase'
 import { useStore } from '../store'
 
@@ -70,6 +70,8 @@ export function Settings() {
           <a className="btn" href="#agendar">Abrir página pública</a>
         </div>
       </div>
+      <h2>Acesso ao salão</h2>
+      <AccessPanel />
       <h2>Supabase</h2>
       <p className="lede">
         {usingSupabase
@@ -124,5 +126,115 @@ export function Settings() {
         <button type="button" className="btn" onClick={() => { logout(); location.hash = '#agenda' }}>Sair</button>
       </div>
     </section>
+  )
+}
+
+function AccessPanel() {
+  const { session, members, invites, usingSupabase, invitePerson, revokeInvite, removeAccess } = useStore()
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<'partner' | 'employee'>('employee')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const mine = (session?.email ?? '').toLowerCase()
+  const me = members.find((person) => person.email.toLowerCase() === mine)
+  const canInvite = me ? me.role === 'owner' || me.role === 'partner' : members.length === 0
+
+  async function invite() {
+    setBusy(true)
+    setError('')
+    const message = await invitePerson(email, role)
+    setBusy(false)
+    if (message) {
+      setError(message)
+      return
+    }
+    setEmail('')
+  }
+
+  if (!usingSupabase) {
+    return <p className="lede">Convites de sócio e empregado funcionam quando o salão está no Supabase. A equipe da agenda continua sendo só a lista de profissionais.</p>
+  }
+
+  return (
+    <div className="stack">
+      <p className="lede">
+        Quem tem acesso entra com o próprio e-mail e vê este mesmo salão. A lista da agenda é outra: lá ficam os profissionais dos horários, sem login.
+      </p>
+      <ul className="access-list">
+        {members.map((person) => (
+          <li key={person.userId}>
+            <span>
+              <strong>{person.name || person.email || 'Sem nome'}</strong>
+              <small>{person.email} · {accessRoleLabel(person.role)}</small>
+            </span>
+            {me?.role === 'owner' && person.role !== 'owner' ? (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => {
+                  if (!confirm(`Remover o acesso de ${person.email}?`)) return
+                  setBusy(true)
+                  void removeAccess(person.userId).then((message) => {
+                    setBusy(false)
+                    setError(message ?? '')
+                  })
+                }}
+              >
+                Remover
+              </button>
+            ) : null}
+          </li>
+        ))}
+        {invites.map((invite) => (
+          <li key={invite.id}>
+            <span>
+              <strong>{invite.email}</strong>
+              <small>Convite pendente · {accessRoleLabel(invite.role)}</small>
+            </span>
+            {canInvite ? (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true)
+                  void revokeInvite(invite.id).then((message) => {
+                    setBusy(false)
+                    setError(message ?? '')
+                  })
+                }}
+              >
+                Cancelar
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {canInvite ? (
+        <>
+          <div className="split">
+            <label className="field">
+              <span>E-mail</span>
+              <input type="email" value={email} placeholder="socio@salao.com" onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Papel</span>
+              <select value={role} onChange={(e) => setRole(e.target.value === 'partner' ? 'partner' : 'employee')}>
+                <option value="employee">Empregado</option>
+                <option value="partner">Sócio</option>
+              </select>
+            </label>
+          </div>
+          <p className="muted">O Frexa não envia e-mail de convite. A pessoa entra neste mesmo site com esse e-mail. Se a conta for nova, ela cai neste salão em vez de criar outro.</p>
+          {error ? <p className="warn">{error}</p> : null}
+          <div className="row">
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void invite()}>Convidar</button>
+          </div>
+        </>
+      ) : (
+        <p className="muted">Só o dono e os sócios convidam outras pessoas.</p>
+      )}
+    </div>
   )
 }
