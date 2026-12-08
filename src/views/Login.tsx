@@ -2,13 +2,24 @@ import { useState, type FormEvent } from 'react'
 import { nameFromEmail } from '../format'
 import { useStore } from '../store'
 
+function authLinkMessage() {
+  const raw = location.hash.startsWith('#') ? location.hash.slice(1) : ''
+  if (!raw.includes('error=')) return ''
+  const params = new URLSearchParams(raw)
+  const code = params.get('error_code') || ''
+  history.replaceState(null, '', `${location.pathname}${location.search}`)
+  window.dispatchEvent(new Event('hashchange'))
+  if (code === 'otp_expired') return 'Este link expirou ou já foi usado. Peça um novo e-mail.'
+  return 'Não foi possível confirmar o e-mail. Peça um novo e-mail.'
+}
+
 export function Login() {
   const { login, business, usingSupabase, sendEmailCode, confirmEmailCode } = useStore()
   const mark = business.name.trim().charAt(0).toLocaleUpperCase('pt-BR') || 'F'
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [sent, setSent] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(authLinkMessage)
 
   async function send(e: FormEvent) {
     e.preventDefault()
@@ -63,7 +74,7 @@ export function Login() {
           <>
             <p className="code-hint">
               {usingSupabase
-                ? 'Enviamos um código para o seu e-mail. Digite os 6 números.'
+                ? 'Enviamos um e-mail de confirmação. Abra o link. Se vier um código de 6 números, digite aqui.'
                 : <>Este Frexa está no seu computador e ainda não envia e-mail. Seu código é <strong>{sent}</strong>.</>}
             </p>
             <label className="field">

@@ -327,7 +327,13 @@ export async function bookPublic(input: {
 export async function sendEmailCode(email: string) {
   const supabase = getSupabase()
   if (!supabase) return 'Supabase sem configuração'
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } })
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo: window.location.origin,
+    },
+  })
   return error ? error.message : null
 }
 
