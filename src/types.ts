@@ -187,6 +187,7 @@ export type Business = {
   city: string
   openMin: number
   closeMin: number
+  logo: string
 }
 
 export type AccessRole = 'owner' | 'partner' | 'employee'

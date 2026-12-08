@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { LogoMark } from '../components/LogoMark'
 import { nameFromEmail } from '../format'
 import { useStore } from '../store'
 
@@ -15,7 +16,6 @@ function authLinkMessage() {
 
 export function Login() {
   const { login, business, usingSupabase, sendEmailCode, confirmEmailCode } = useStore()
-  const mark = business.name.trim().charAt(0).toLocaleUpperCase('pt-BR') || 'F'
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [sent, setSent] = useState('')
@@ -64,7 +64,7 @@ export function Login() {
   return (
     <main className="login">
       <form className="login-card" onSubmit={sent ? (e) => { e.preventDefault(); enter(code) } : send}>
-        <span className="mark">{mark}</span>
+        <LogoMark name={business.name} logo={business.logo} />
         <div className="name-lockup">
           <h1>{business.name}</h1>
           <p className="product-name">Frexa</p>

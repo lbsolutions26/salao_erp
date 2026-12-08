@@ -1,4 +1,5 @@
 import { defaultCrm, defaultLoyalty } from './crm'
+import { logoOf } from './logo'
 import { nameFromEmail } from './format'
 import { loadLocal, localSalonRaw } from './local'
 import { blankState, freshId, guestState } from './seed'
@@ -187,6 +188,7 @@ async function readState(email: string, name: string): Promise<State> {
       city: String(biz?.city ?? ''),
       openMin: num(biz?.open_min, 480),
       closeMin: num(biz?.close_min, 1200),
+      logo: logoOf(biz?.logo),
     },
     crm: { ...defaultCrm(), ...((settings.data?.crm as object) ?? {}) },
     loyalty: { ...defaultLoyalty(), ...((settings.data?.loyalty as object) ?? {}) },
@@ -359,7 +361,7 @@ export async function pullPublic() {
   const base = guestState()
   if (!supabase) return base
   const [business, services, staff, prices, slots] = await Promise.all([
-    supabase.from('businesses').select('name,phone,city,open_min,close_min').limit(1).maybeSingle(),
+    supabase.from('businesses').select('name,phone,city,open_min,close_min,logo').limit(1).maybeSingle(),
     supabase.from('services').select('*'),
     supabase.from('staff').select('*').eq('bookable', true),
     supabase.from('staff_prices').select('*'),
@@ -379,6 +381,7 @@ export async function pullPublic() {
       city: String(biz?.city ?? ''),
       openMin: num(biz?.open_min, 480),
       closeMin: num(biz?.close_min, 1200),
+      logo: logoOf(biz?.logo),
     },
     services: (services.data ?? []).map((row) => mapService(row)),
     staff: (staff.data ?? []).map((row) => mapStaff(row)),
@@ -532,6 +535,7 @@ export async function pushSalon(state: State) {
       city: state.business.city,
       open_min: state.business.openMin,
       close_min: state.business.closeMin,
+      logo: state.business.logo,
       demo: state.demo,
     })
     .eq('id', bid)

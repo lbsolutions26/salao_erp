@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { LogoMark } from '../components/LogoMark'
 import { accessRoleLabel, fmtMin } from '../format'
+import { fitLogo } from '../logo'
 import { clearSupabaseConfig, saveSupabaseConfig } from '../supabase'
 import { useStore } from '../store'
 
 export function Settings() {
   const { business, session, setBusiness, setSessionName, restoreDemo, startBlank, logout, usingSupabase, supabaseUrl } = useStore()
   const [name, setName] = useState(business.name)
+  const [logo, setLogo] = useState(business.logo)
   const [phone, setPhone] = useState(business.phone)
   const [city, setCity] = useState(business.city)
   const [openMin, setOpenMin] = useState(business.openMin)
@@ -15,7 +18,27 @@ export function Settings() {
   const [error, setError] = useState('')
   const [sbUrl, setSbUrl] = useState(supabaseUrl ?? '')
   const [sbKey, setSbKey] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
   const hours = Array.from({ length: 18 }, (_, index) => (index + 6) * 60)
+
+  async function pickLogo(file: File | undefined) {
+    if (!file) return
+    setError('')
+    try {
+      const next = await fitLogo(file)
+      setLogo(next)
+      setBusiness({ logo: next })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não consegui usar essa imagem.')
+    } finally {
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  function clearLogo() {
+    setLogo('')
+    setBusiness({ logo: '' })
+  }
 
   function save() {
     if (closeMin <= openMin) {
@@ -23,7 +46,7 @@ export function Settings() {
       return
     }
     setError('')
-    setBusiness({ name: name.trim() || 'Meu salão', phone: phone.trim(), city: city.trim(), openMin, closeMin })
+    setBusiness({ name: name.trim() || 'Meu salão', phone: phone.trim(), city: city.trim(), openMin, closeMin, logo })
     if (userName.trim()) setSessionName(userName.trim())
   }
 
@@ -42,6 +65,23 @@ export function Settings() {
     <section className="page narrow">
       <h2>Salão</h2>
       <div className="stack">
+        <div className="logo-row">
+          <LogoMark name={name} logo={logo} className="logo-preview" />
+          <div className="stack">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              hidden
+              onChange={(e) => void pickLogo(e.target.files?.[0])}
+            />
+            <div className="row">
+              <button type="button" className="btn" onClick={() => fileRef.current?.click()}>Escolher logo</button>
+              {logo ? <button type="button" className="btn" onClick={clearLogo}>Remover</button> : null}
+            </div>
+            <p className="muted">Substitui a letra ao lado do nome. Uma imagem quadrada fica melhor.</p>
+          </div>
+        </div>
         <label className="field"><span>Nome</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
         <div className="split">
           <label className="field"><span>Telefone</span><input value={phone} onChange={(e) => setPhone(e.target.value)} /></label>

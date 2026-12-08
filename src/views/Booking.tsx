@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { LogoMark } from '../components/LogoMark'
 import { addDays, digits, fmtMin, initials, money, parseMin, todayStr } from '../format'
 import { priceFor } from '../money'
 import { availableSlots } from '../logic'
@@ -117,6 +118,7 @@ export function Booking() {
         <a href={session ? '#agenda' : '#agenda'}>{session ? 'Voltar ao painel' : 'Área do salão'}</a>
       </header>
       <div className="book-card">
+        <LogoMark name={business.name} logo={business.logo} />
         <p className="eyebrow">{business.city || 'Agendamento online'}</p>
         <div className="name-lockup">
           <h1>{business.name}</h1>

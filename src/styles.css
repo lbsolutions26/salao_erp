@@ -86,8 +86,13 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #ddd6fe; border-c
   display: inline-grid; place-items: center;
   background: var(--accent); color: white;
   font-family: var(--display); font-size: 20px;
+  overflow: hidden; flex: none;
 }
+img.mark, img.top-mark { object-fit: cover; background: #fff; }
 .top-mark { display: none; width: 28px; height: 28px; border-radius: 9px; font-size: 16px; }
+.logo-row { display: flex; align-items: center; gap: 14px; }
+.logo-row .stack { gap: 6px; }
+.mark.logo-preview { width: 64px; height: 64px; border-radius: 18px; font-size: 28px; }
 
 .login {
   min-height: 100vh;

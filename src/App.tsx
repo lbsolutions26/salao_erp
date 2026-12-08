@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Checkout } from './components/Checkout'
 import { Icon, type IconName } from './components/Icon'
+import { LogoMark } from './components/LogoMark'
 import { accessRoleLabel, initials } from './format'
 import { openClient } from './nav'
 import { StoreProvider, useStore } from './store'
@@ -65,7 +66,6 @@ function Root() {
   const results = q.length < 2 ? [] : clients.filter((client) => client.name.toLowerCase().includes(q) || client.phone.includes(query.trim()) || client.email.toLowerCase().includes(q)).slice(0, 6)
   const known = NAV.some((item) => item.hash === hash)
   const title = NAV.find((item) => item.hash === hash)?.label ?? 'Agenda'
-  const mark = business.name.trim().charAt(0).toLocaleUpperCase('pt-BR') || 'F'
 
   let page = <Calendar />
   if (hash === '#vendas') page = <Sales />
@@ -81,7 +81,7 @@ function Root() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="mark">{mark}</span>
+          <LogoMark name={business.name} logo={business.logo} />
           <span>
             <strong>{business.name}</strong>
             <small>Frexa</small>
@@ -128,7 +128,7 @@ function Root() {
         ) : null}
         <header className="topbar">
           <div className="top-title">
-            <span className="top-mark">{mark}</span>
+            <LogoMark name={business.name} logo={business.logo} className="top-mark" />
             <span className="top-lockup">
               <strong>{business.name}</strong>
               <h1>{title}</h1>

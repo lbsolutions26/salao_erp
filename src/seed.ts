@@ -216,7 +216,7 @@ export function seedState(): State {
     version: 1,
     demo: true,
     session: null,
-    business: { name: 'Lume Studio', phone: '(11) 3120-4400', city: 'Pinheiros, São Paulo', openMin: 8 * 60, closeMin: 20 * 60 },
+    business: { name: 'Lume Studio', phone: '(11) 3120-4400', city: 'Pinheiros, São Paulo', openMin: 8 * 60, closeMin: 20 * 60, logo: '' },
     staff: STAFF.map((person) => ({ ...person })),
     services: SERVICES.map((service) => ({ ...service })),
     products: PRODUCTS.map((product) => ({ ...product })),
@@ -242,7 +242,7 @@ export function blankState(session: Session): State {
     version: 1,
     demo: false,
     session,
-    business: { name: 'Meu salão', phone: '', city: '', openMin: 8 * 60, closeMin: 20 * 60 },
+    business: { name: 'Meu salão', phone: '', city: '', openMin: 8 * 60, closeMin: 20 * 60, logo: '' },
     staff: [
       {
         id: crypto.randomUUID(),

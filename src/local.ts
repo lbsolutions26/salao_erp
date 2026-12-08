@@ -1,3 +1,4 @@
+import { logoOf } from './logo'
 import { seedState } from './seed'
 import type { State } from './types'
 
@@ -13,7 +14,7 @@ export function loadLocal(): State {
     return {
       ...seed,
       ...parsed,
-      business: { ...seed.business, ...(parsed.business ?? {}) },
+      business: { ...seed.business, ...(parsed.business ?? {}), logo: logoOf(parsed.business?.logo) },
       staff: parsed.staff.map((person) => {
         const seeded = seed.staff.find((item) => item.id === person.id)
         return {
