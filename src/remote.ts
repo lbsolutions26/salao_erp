@@ -1,5 +1,6 @@
 import { defaultCrm, defaultLoyalty } from './crm'
 import { logoOf } from './logo'
+import { bindMediaBusiness, mediaRows } from './mediaFiles'
 import { nameFromEmail } from './format'
 import { loadLocal, localSalonRaw } from './local'
 import { blankState, freshId, guestState } from './seed'
@@ -7,6 +8,7 @@ import { getSupabase } from './supabase'
 import type { AccessPerson, Appointment, Client, GiftCard, PayMethod, PendingInvite, Product, Sale, SalonInvite, Service, Staff, State, Status } from './types'
 
 let businessId = ''
+bindMediaBusiness(() => businessId)
 let latest: State | null = null
 let timer = 0
 let writing = false
@@ -154,7 +156,7 @@ async function readState(email: string, name: string): Promise<State> {
   const supabase = getSupabase()
   if (!supabase || !businessId) return guestState()
   const bid = businessId
-  const [business, settings, staff, services, prices, products, clients, appointments, sales, templates, documents, outreach, waitlist, gifts, members, invites] =
+  const [business, settings, staff, services, prices, products, clients, appointments, sales, templates, documents, outreach, waitlist, gifts, members, invites, media] =
     await Promise.all([
       supabase.from('businesses').select('*').eq('id', bid).maybeSingle(),
       supabase.from('salon_settings').select('*').eq('business_id', bid).maybeSingle(),
@@ -172,8 +174,9 @@ async function readState(email: string, name: string): Promise<State> {
       supabase.from('gift_cards').select('*').eq('business_id', bid),
       supabase.from('members').select('*').eq('business_id', bid),
       supabase.from('invites').select('*').eq('business_id', bid).is('accepted_at', null),
+      supabase.from('media').select('*').eq('business_id', bid),
     ])
-  for (const result of [business, settings, staff, services, prices, products, clients, appointments, sales, templates, documents, outreach, waitlist, gifts, members, invites]) {
+  for (const result of [business, settings, staff, services, prices, products, clients, appointments, sales, templates, documents, outreach, waitlist, gifts, members, invites, media]) {
     fail(result.error, 'leitura')
   }
   const biz = business.data
@@ -286,6 +289,15 @@ async function readState(email: string, name: string): Promise<State> {
     members: mapMembers(members.data as Record<string, unknown>[] | null),
     invites: mapInvites(invites.data as Record<string, unknown>[] | null),
     pendingInvite: null,
+    media: mediaRows((media.data ?? []).map((row) => ({
+      id: String(row.id ?? ''),
+      ownerKind: row.owner_kind,
+      ownerId: String(row.owner_id ?? ''),
+      kind: row.kind,
+      name: String(row.name ?? ''),
+      mime: String(row.mime ?? ''),
+      createdAt: String(row.created_at ?? ''),
+    }))),
   }
 }
 
@@ -721,6 +733,19 @@ export async function pushSalon(state: State) {
       balance: card.balance,
       client_id: card.clientId,
       created_at: card.createdAt,
+    })),
+  )
+  await syncRows(
+    'media',
+    state.media.map((item) => ({
+      business_id: bid,
+      id: item.id,
+      owner_kind: item.ownerKind,
+      owner_id: item.ownerId,
+      kind: item.kind,
+      name: item.name,
+      mime: item.mime,
+      created_at: item.createdAt,
     })),
   )
 }

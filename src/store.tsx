@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { nameFromEmail, nowStamp, ymd } from './format'
 import { loadLocal } from './local'
+import { deleteStoredMedia, prepareMedia, saveStoredMedia } from './mediaFiles'
 import { commissionFor } from './money'
 import { acceptInvite, bookPublic, confirmEmailCode, createInvite, loadAccess, onSyncError, pullPublic, pullSalon, refreshSalon, removeMember, renameMe, revokeInvite, schedulePush, sendEmailCode, signOutRemote, watchAuth } from './remote'
 import { blankState, freshId, guestState, seedState } from './seed'
 import { supabaseConfig } from './supabase'
-import type { Appointment, CheckoutRequest, Client, CrmSettings, DocTemplate, GiftCard, Loyalty, Outreach, PayMethod, Product, Sale, Service, SignedDoc, Staff, StaffPrice, State, WaitEntry } from './types'
+import type { Appointment, CheckoutRequest, Client, CrmSettings, DocTemplate, GiftCard, Loyalty, MediaItem, MediaOwner, Outreach, PayMethod, Product, Sale, Service, SignedDoc, Staff, StaffPrice, State, WaitEntry } from './types'
 
 const KEY = 'frexa.v1'
 
@@ -35,6 +36,8 @@ type Store = State & {
   addAppointment: (input: Omit<Appointment, 'id'>) => Appointment
   updateAppointment: (id: string, patch: Partial<Appointment>) => void
   deleteAppointment: (id: string) => void
+  addMedia: (ownerKind: MediaOwner, ownerId: string, file: File) => Promise<string | null>
+  removeMedia: (id: string) => Promise<string | null>
   addSale: (
     input: Pick<Sale, 'appointmentId' | 'clientId' | 'clientName' | 'staffId' | 'items' | 'tip' | 'discount' | 'method'> & {
       pointsUsed?: number
@@ -169,6 +172,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return null
       },
       setBusiness: (patch) => update((prev) => ({ ...prev, business: { ...prev.business, ...patch } })),
+      addMedia: async (ownerKind, ownerId, file) => {
+        try {
+          const prepared = await prepareMedia(file)
+          const id = freshId()
+          await saveStoredMedia(id, prepared.blob, prepared.mime)
+          const item: MediaItem = {
+            id,
+            ownerKind,
+            ownerId,
+            kind: prepared.kind,
+            name: prepared.name,
+            mime: prepared.mime,
+            createdAt: nowStamp(),
+          }
+          update((prev) => ({ ...prev, media: [item, ...prev.media] }))
+          return null
+        } catch (error) {
+          return error instanceof Error ? error.message : 'Não consegui guardar o arquivo.'
+        }
+      },
+      removeMedia: async (id) => {
+        try {
+          await deleteStoredMedia(id)
+        } catch (error) {
+          return error instanceof Error ? error.message : 'Não consegui remover o arquivo.'
+        }
+        update((prev) => ({ ...prev, media: prev.media.filter((item) => item.id !== id) }))
+        return null
+      },
       addStaff: (input) => update((prev) => ({ ...prev, staff: [...prev.staff, { ...input, id: freshId() }] })),
       updateStaff: (id, patch) =>
         update((prev) => ({ ...prev, staff: prev.staff.map((person) => (person.id === id ? { ...person, ...patch } : person)) })),
@@ -178,19 +210,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ...prev,
           services: prev.services.map((service) => (service.id === id ? { ...service, ...patch } : service)),
         })),
-      deleteService: (id) =>
+      deleteService: (id) => {
+        if (state.appointments.some((appt) => appt.serviceId === id)) return
+        for (const item of state.media) {
+          if (item.ownerKind === 'service' && item.ownerId === id) void deleteStoredMedia(item.id)
+        }
         update((prev) => {
           if (prev.appointments.some((appt) => appt.serviceId === id)) return prev
-          return { ...prev, services: prev.services.filter((service) => service.id !== id) }
-        }),
+          return {
+            ...prev,
+            services: prev.services.filter((service) => service.id !== id),
+            media: prev.media.filter((item) => item.ownerKind !== 'service' || item.ownerId !== id),
+          }
+        })
+      },
       addProduct: (input) => update((prev) => ({ ...prev, products: [...prev.products, { ...input, id: freshId() }] })),
       updateProduct: (id, patch) =>
         update((prev) => ({
           ...prev,
           products: prev.products.map((product) => (product.id === id ? { ...product, ...patch } : product)),
         })),
-      deleteProduct: (id) =>
-        update((prev) => ({ ...prev, products: prev.products.filter((product) => product.id !== id) })),
+      deleteProduct: (id) => {
+        for (const item of state.media) {
+          if (item.ownerKind === 'product' && item.ownerId === id) void deleteStoredMedia(item.id)
+        }
+        update((prev) => ({
+          ...prev,
+          products: prev.products.filter((product) => product.id !== id),
+          media: prev.media.filter((item) => item.ownerKind !== 'product' || item.ownerId !== id),
+        }))
+      },
       addClient: (input) => {
         const client: Client = { ...input, id: freshId(), createdAt: ymd(new Date()) }
         update((prev) => ({
@@ -213,7 +262,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ? prev.documents.map((doc) => (doc.clientId === id ? { ...doc, clientName: patch.name! } : doc))
             : prev.documents,
         })),
-      deleteClient: (id) => update((prev) => ({ ...prev, clients: prev.clients.filter((client) => client.id !== id) })),
+      deleteClient: (id) => {
+        for (const item of state.media) {
+          if (item.ownerKind === 'client' && item.ownerId === id) void deleteStoredMedia(item.id)
+        }
+        update((prev) => ({
+          ...prev,
+          clients: prev.clients.filter((client) => client.id !== id),
+          media: prev.media.filter((item) => item.ownerKind !== 'client' || item.ownerId !== id),
+        }))
+      },
       addAppointment: (input) => {
         const appt: Appointment = { ...input, id: freshId() }
         update((prev) => ({ ...prev, appointments: [...prev.appointments, appt] }))
@@ -224,8 +282,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ...prev,
           appointments: prev.appointments.map((appt) => (appt.id === id ? { ...appt, ...patch } : appt)),
         })),
-      deleteAppointment: (id) =>
-        update((prev) => ({ ...prev, appointments: prev.appointments.filter((appt) => appt.id !== id) })),
+      deleteAppointment: (id) => {
+        for (const item of state.media) {
+          if (item.ownerKind === 'appointment' && item.ownerId === id) void deleteStoredMedia(item.id)
+        }
+        update((prev) => ({
+          ...prev,
+          appointments: prev.appointments.filter((appt) => appt.id !== id),
+          media: prev.media.filter((item) => item.ownerKind !== 'appointment' || item.ownerId !== id),
+        }))
+      },
       addSale: (input) => {
         const sub = input.items.reduce((sum, item) => sum + item.price * item.qty, 0)
         const spend = Math.max(1, state.loyalty.spendPerPoint || 1)

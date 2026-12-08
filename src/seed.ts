@@ -234,6 +234,7 @@ export function seedState(): State {
     members: [],
     invites: [],
     pendingInvite: null,
+    media: [],
   }
 }
 
@@ -273,6 +274,7 @@ export function blankState(session: Session): State {
     members: [],
     invites: [],
     pendingInvite: null,
+    media: [],
   }
 }
 

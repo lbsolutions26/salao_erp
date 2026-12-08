@@ -1,10 +1,24 @@
 import { useEffect, useState } from 'react'
 import { DocumentDesk } from '../components/DocumentDesk'
+import { MediaGallery } from '../components/MediaGallery'
 import { Drawer, Field } from '../components/ui'
 import { dayLabel, digits, firstName, initials, money, PAY_LABEL, PAY_ORDER, STATUS_LABEL, todayStr } from '../format'
 import { prefillClient } from '../nav'
 import { useStore } from '../store'
 import type { PayMethod } from '../types'
+
+function VisitPhotos({ appointmentId }: { appointmentId: string }) {
+  const count = useStore().media.filter((item) => item.ownerKind === 'appointment' && item.ownerId === appointmentId).length
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="visit-photos">
+      <button type="button" className="text-btn" onClick={() => setOpen((value) => !value)}>
+        {open ? 'Fechar fotos do procedimento' : `Fotos e vídeos do procedimento${count ? ` (${count})` : ''}`}
+      </button>
+      {open ? <MediaGallery ownerKind="appointment" ownerId={appointmentId} /> : null}
+    </div>
+  )
+}
 
 export function Clients() {
   const { clients, appointments, sales, services, staff, documents, addClient, updateClient, deleteClient, openCheckout, addCredit } = useStore()
@@ -128,6 +142,9 @@ export function Clients() {
             </label>
           </div>
         </div>
+        <h3>Fotos e vídeos</h3>
+        <p className="muted">Referências do cliente. Os arquivos do atendimento ficam em cada visita.</p>
+        <MediaGallery ownerKind="client" ownerId={selected.id} />
         <h3>Crédito</h3>
         <div className="row">
           <label className="field">
@@ -168,13 +185,16 @@ export function Clients() {
             const service = services.find((item) => item.id === appt.serviceId)
             const pro = staff.find((item) => item.id === appt.staffId)
             return (
-              <div className="day-row static" key={appt.id}>
-                <i style={{ background: pro?.color ?? '#a8a29e' }} />
-                <b>{dayLabel(appt.date)}</b>
-                <span>{appt.start}</span>
-                <span>{service?.name}</span>
-                <span className="muted">{pro ? firstName(pro.name) : ''}</span>
-                <em className={`pill s-${appt.status}`}>{STATUS_LABEL[appt.status]}</em>
+              <div className="visit" key={appt.id}>
+                <div className="day-row static">
+                  <i style={{ background: pro?.color ?? '#a8a29e' }} />
+                  <b>{dayLabel(appt.date)}</b>
+                  <span>{appt.start}</span>
+                  <span>{service?.name}</span>
+                  <span className="muted">{pro ? firstName(pro.name) : ''}</span>
+                  <em className={`pill s-${appt.status}`}>{STATUS_LABEL[appt.status]}</em>
+                </div>
+                <VisitPhotos appointmentId={appt.id} />
               </div>
             )
           })}

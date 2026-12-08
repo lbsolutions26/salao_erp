@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MediaGallery } from '../components/MediaGallery'
 import { Drawer, Field } from '../components/ui'
 import { money } from '../format'
 import { useStore } from '../store'
@@ -120,6 +121,7 @@ export function Catalog() {
             </div>
             <Field label="Avisar depois de (dias)"><input type="number" min={0} step={1} value={serviceForm.returnDays} onChange={(e) => setServiceForm({ ...serviceForm, returnDays: e.target.value })} /></Field>
             <p className="hint">Zero não avisa. Coloração, por exemplo, 45 dias depois do procedimento.</p>
+            {serviceForm.id ? <MediaGallery ownerKind="service" ownerId={serviceForm.id} /> : <p className="muted">Salve o serviço para guardar fotos e vídeos dele.</p>}
             {serviceForm.id && appointments.some((appt) => appt.serviceId === serviceForm.id) ? <p className="muted">Este serviço tem agendamentos, então não pode ser excluído.</p> : null}
           </div>
         </Drawer>
@@ -141,6 +143,7 @@ export function Catalog() {
               <Field label="Preço"><input type="number" min={0} step="0.01" value={productForm.price} onChange={(e) => setProductForm({ ...productForm, price: e.target.value })} /></Field>
               <Field label="Estoque"><input type="number" min={0} step={1} value={productForm.stock} onChange={(e) => setProductForm({ ...productForm, stock: e.target.value })} /></Field>
             </div>
+            {productForm.id ? <MediaGallery ownerKind="product" ownerId={productForm.id} /> : <p className="muted">Salve o produto para guardar fotos e vídeos dele.</p>}
           </div>
         </Drawer>
       ) : null}

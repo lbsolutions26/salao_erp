@@ -130,6 +130,18 @@ export type Outreach = {
   at: string
 }
 
+export type MediaOwner = 'client' | 'appointment' | 'service' | 'product'
+
+export type MediaItem = {
+  id: string
+  ownerKind: MediaOwner
+  ownerId: string
+  kind: 'image' | 'video'
+  name: string
+  mime: string
+  createdAt: string
+}
+
 export type Appointment = {
   id: string
   clientId: string | null
@@ -241,6 +253,7 @@ export type State = {
   members: AccessPerson[]
   invites: SalonInvite[]
   pendingInvite: PendingInvite | null
+  media: MediaItem[]
 }
 
 export type CheckoutRequest = {

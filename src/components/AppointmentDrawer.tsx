@@ -6,6 +6,7 @@ import { openSale } from '../nav'
 import { useStore } from '../store'
 import type { Draft, Status } from '../types'
 import { DocumentDesk, type DeskTarget } from './DocumentDesk'
+import { MediaGallery } from './MediaGallery'
 import { Drawer, Field } from './ui'
 
 export function AppointmentDrawer({ draft, onClose }: { draft: Draft; onClose: () => void }) {
@@ -315,6 +316,11 @@ export function AppointmentDrawer({ draft, onClose }: { draft: Draft; onClose: (
         <Field label="Observações">
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Preferências, alergias, combinação de cor" />
         </Field>
+        {draft.mode === 'edit' && appt ? (
+          <MediaGallery ownerKind="appointment" ownerId={appt.id} />
+        ) : (
+          <p className="muted">Salve o horário para guardar fotos e vídeos deste procedimento.</p>
+        )}
         {busy ? <p className="warn">Esse horário cruza com outro agendamento deste profissional.</p> : null}
         {outside ? <p className="warn">Fora do expediente de {person?.name}. Dá para salvar mesmo assim.</p> : null}
         {error ? <p className="warn">{error}</p> : null}

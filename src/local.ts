@@ -1,4 +1,5 @@
 import { logoOf } from './logo'
+import { mediaRows } from './mediaFiles'
 import { seedState } from './seed'
 import type { State } from './types'
 
@@ -78,6 +79,7 @@ export function loadLocal(): State {
       members: [],
       invites: [],
       pendingInvite: null,
+      media: mediaRows(parsed.media),
       session: parsed.session ?? null,
       demo: parsed.demo ?? false,
       version: 1,
