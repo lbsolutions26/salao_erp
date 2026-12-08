@@ -1,0 +1,167 @@
+import { useEffect, useState } from 'react'
+import { Checkout } from './components/Checkout'
+import { Icon, type IconName } from './components/Icon'
+import { initials } from './format'
+import { openClient } from './nav'
+import { StoreProvider, useStore } from './store'
+import { Booking } from './views/Booking'
+import { Calendar } from './views/Calendar'
+import { Catalog } from './views/Catalog'
+import { Clients } from './views/Clients'
+import { Documents } from './views/Documents'
+import { Login } from './views/Login'
+import { Marketing } from './views/Marketing'
+import { Reports } from './views/Reports'
+import { Sales } from './views/Sales'
+import { Settings } from './views/Settings'
+import { Team } from './views/Team'
+
+const NAV: { hash: string; label: string; icon: IconName }[] = [
+  { hash: '#agenda', label: 'Agenda', icon: 'calendar' },
+  { hash: '#vendas', label: 'Vendas', icon: 'card' },
+  { hash: '#clientes', label: 'Clientes', icon: 'users' },
+  { hash: '#marketing', label: 'Marketing', icon: 'bell' },
+  { hash: '#documentos', label: 'Documentos', icon: 'doc' },
+  { hash: '#servicos', label: 'Serviços', icon: 'spark' },
+  { hash: '#equipe', label: 'Equipe', icon: 'team' },
+  { hash: '#relatorios', label: 'Relatórios', icon: 'chart' },
+  { hash: '#ajustes', label: 'Ajustes', icon: 'settings' },
+]
+
+function useHash() {
+  const [hash, setHash] = useState(() => location.hash || '#agenda')
+  useEffect(() => {
+    const onHash = () => setHash(location.hash || '#agenda')
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  return hash
+}
+
+function Root() {
+  const hash = useHash()
+  const { session, business, clients, checkout, usingSupabase, ready, syncError } = useStore()
+  const [query, setQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+
+  useEffect(() => {
+    const page = NAV.find((item) => item.hash === hash)?.label
+    document.title = page ? `${page} · ${business.name}` : hash === '#agendar' ? `Agendar · ${business.name}` : business.name || 'Frexa'
+  }, [hash, business.name])
+
+  if (usingSupabase && !ready && hash !== '#agendar') {
+    return (
+      <main className="login">
+        <p>Carregando o salão…</p>
+      </main>
+    )
+  }
+  if (hash === '#agendar') return <Booking />
+  if (!session) return <Login />
+
+  const q = query.trim().toLowerCase()
+  const results = q.length < 2 ? [] : clients.filter((client) => client.name.toLowerCase().includes(q) || client.phone.includes(query.trim()) || client.email.toLowerCase().includes(q)).slice(0, 6)
+  const known = NAV.some((item) => item.hash === hash)
+  const title = NAV.find((item) => item.hash === hash)?.label ?? 'Agenda'
+  const mark = business.name.trim().charAt(0).toLocaleUpperCase('pt-BR') || 'F'
+
+  let page = <Calendar />
+  if (hash === '#vendas') page = <Sales />
+  else if (hash === '#clientes') page = <Clients />
+  else if (hash === '#marketing') page = <Marketing />
+  else if (hash === '#documentos') page = <Documents />
+  else if (hash === '#servicos') page = <Catalog />
+  else if (hash === '#equipe') page = <Team />
+  else if (hash === '#relatorios') page = <Reports />
+  else if (hash === '#ajustes') page = <Settings />
+
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="mark">{mark}</span>
+          <span>
+            <strong>{business.name}</strong>
+            <small>Frexa</small>
+          </span>
+        </div>
+        <nav className="nav">
+          {NAV.map((item) => {
+            const active = item.hash === hash || (item.hash === '#agenda' && !known)
+            return (
+              <a key={item.hash} className={active ? 'nav-btn active' : 'nav-btn'} href={item.hash} title={item.label}>
+                <Icon name={item.icon} />
+                <span>{item.label}</span>
+              </a>
+            )
+          })}
+        </nav>
+        <a className="side-link" href="#agendar">Página de agendamento</a>
+      </aside>
+      <div className="main">
+        {syncError ? <p className="warn">{syncError}</p> : null}
+        <header className="topbar">
+          <div className="top-title">
+            <span className="top-mark">{mark}</span>
+            <span className="top-lockup">
+              <strong>{business.name}</strong>
+              <h1>{title}</h1>
+            </span>
+          </div>
+          <div className="search">
+            <Icon name="search" />
+            <input
+              value={query}
+              placeholder="Buscar cliente"
+              aria-label="Buscar cliente"
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setSearchOpen(true)
+              }}
+              onFocus={() => setSearchOpen(true)}
+              onBlur={() => window.setTimeout(() => setSearchOpen(false), 160)}
+            />
+            {searchOpen && results.length ? (
+              <div className="search-pop">
+                {results.map((client) => (
+                  <button
+                    type="button"
+                    key={client.id}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      openClient(client.id)
+                      setQuery('')
+                      setSearchOpen(false)
+                    }}
+                  >
+                    <i>{initials(client.name)}</i>
+                    <span>
+                      <strong>{client.name}</strong>
+                      <small>{client.phone}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div className="who" title={session.email}>
+            <i>{initials(session.name)}</i>
+            <span>{session.name}</span>
+          </div>
+        </header>
+        {page}
+      </div>
+      {checkout ? (
+        <Checkout key={`${checkout.appointmentId ?? 'avulso'}-${checkout.clientName}-${checkout.lines.map((line) => line.name).join('|')}`} />
+      ) : null}
+    </div>
+  )
+}
+
+export function App() {
+  return (
+    <StoreProvider>
+      <Root />
+    </StoreProvider>
+  )
+}
