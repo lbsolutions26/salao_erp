@@ -483,24 +483,57 @@ export async function renameMe(name: string) {
   await supabase.from('members').update({ name }).eq('user_id', id)
 }
 
-export async function sendEmailCode(email: string) {
-  const supabase = getSupabase()
-  if (!supabase) return 'Supabase sem configuração'
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: {
-      shouldCreateUser: true,
-      emailRedirectTo: window.location.origin,
-    },
-  })
-  return error ? error.message : null
+function authMessage(error: { message: string; code?: string } | null) {
+  if (!error) return null
+  const code = error.code || ''
+  const msg = error.message.toLowerCase()
+  if (code === 'invalid_credentials' || msg.includes('invalid login credentials')) return 'E-mail ou senha incorretos.'
+  if (code === 'email_not_confirmed' || msg.includes('email not confirmed')) {
+    return 'Confirme o e-mail antes de entrar. Olhe a caixa de entrada e o spam.'
+  }
+  if (code === 'user_already_exists' || msg.includes('user already registered') || msg.includes('already been registered')) {
+    return 'Este e-mail já tem conta. Entre com a senha. Se ela ainda não foi criada, use Esqueci a senha.'
+  }
+  if (msg.includes('password') && (msg.includes('at least') || msg.includes('6'))) return 'A senha precisa de pelo menos 6 caracteres.'
+  if (code === 'over_email_send_rate_limit' || msg.includes('email rate limit')) {
+    return 'O envio de e-mail do Supabase pausou por cerca de 1 hora. Entrar com senha não usa e-mail. Se a conta ainda não tem senha, espere e use Esqueci a senha uma vez.'
+  }
+  return error.message
 }
 
-export async function confirmEmailCode(email: string, code: string) {
+export async function signInWithPassword(email: string, password: string) {
   const supabase = getSupabase()
   if (!supabase) return 'Supabase sem configuração'
-  const { error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' })
-  return error ? error.message : null
+  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  return authMessage(error)
+}
+
+export async function signUpWithPassword(email: string, password: string) {
+  const supabase = getSupabase()
+  if (!supabase) return { error: 'Supabase sem configuração', needsEmailConfirm: false }
+  const { data, error } = await supabase.auth.signUp({ email, password })
+  if (error) return { error: authMessage(error), needsEmailConfirm: false }
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    return {
+      error: 'Este e-mail já tem conta. Entre com a senha. Se ela ainda não foi criada, use Esqueci a senha.',
+      needsEmailConfirm: false,
+    }
+  }
+  return { error: null, needsEmailConfirm: !data.session }
+}
+
+export async function requestPasswordReset(email: string) {
+  const supabase = getSupabase()
+  if (!supabase) return 'Supabase sem configuração'
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
+  return authMessage(error)
+}
+
+export async function updateOwnPassword(password: string) {
+  const supabase = getSupabase()
+  if (!supabase) return 'Supabase sem configuração'
+  const { error } = await supabase.auth.updateUser({ password })
+  return authMessage(error)
 }
 
 export async function signOutRemote() {
@@ -750,13 +783,13 @@ export async function pushSalon(state: State) {
   )
 }
 
-export function watchAuth(onSession: (user: { id: string; email: string } | null) => void) {
+export function watchAuth(onSession: (user: { id: string; email: string } | null, event: string) => void) {
   const supabase = getSupabase()
   if (!supabase) return () => {}
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
     window.setTimeout(() => {
-      if (!session?.user) onSession(null)
-      else onSession({ id: session.user.id, email: session.user.email ?? '' })
+      if (!session?.user) onSession(null, event)
+      else onSession({ id: session.user.id, email: session.user.email ?? '' }, event)
     }, 0)
   })
   return () => data.subscription.unsubscribe()

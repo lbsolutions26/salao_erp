@@ -10,7 +10,7 @@ import { Calendar } from './views/Calendar'
 import { Catalog } from './views/Catalog'
 import { Clients } from './views/Clients'
 import { Documents } from './views/Documents'
-import { Login } from './views/Login'
+import { Login, SetPassword } from './views/Login'
 import { Marketing } from './views/Marketing'
 import { Reports } from './views/Reports'
 import { Sales } from './views/Sales'
@@ -41,7 +41,7 @@ function useHash() {
 
 function Root() {
   const hash = useHash()
-  const { session, business, clients, checkout, usingSupabase, ready, syncError, pendingInvite, acceptPending } = useStore()
+  const { session, business, clients, checkout, usingSupabase, ready, syncError, pendingInvite, acceptPending, mustSetPassword } = useStore()
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [joining, setJoining] = useState(false)
@@ -59,6 +59,7 @@ function Root() {
       </main>
     )
   }
+  if (session && mustSetPassword) return <SetPassword />
   if (hash === '#agendar') return <Booking />
   if (!session) return <Login />
 

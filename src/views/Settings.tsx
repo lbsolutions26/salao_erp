@@ -198,7 +198,7 @@ function AccessPanel() {
   return (
     <div className="stack">
       <p className="lede">
-        Quem tem acesso entra com o próprio e-mail e vê este mesmo salão. A lista da agenda é outra: lá ficam os profissionais dos horários, sem login.
+        Quem tem acesso entra com o próprio e-mail e senha e vê este mesmo salão. A lista da agenda é outra: lá ficam os profissionais dos horários, sem login.
       </p>
       <ul className="access-list">
         {members.map((person) => (

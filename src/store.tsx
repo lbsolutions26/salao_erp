@@ -3,7 +3,7 @@ import { nameFromEmail, nowStamp, ymd } from './format'
 import { loadLocal } from './local'
 import { deleteStoredMedia, prepareMedia, saveStoredMedia } from './mediaFiles'
 import { commissionFor } from './money'
-import { acceptInvite, bookPublic, confirmEmailCode, createInvite, loadAccess, onSyncError, pullPublic, pullSalon, refreshSalon, removeMember, renameMe, revokeInvite, schedulePush, sendEmailCode, signOutRemote, watchAuth } from './remote'
+import { acceptInvite, bookPublic, createInvite, loadAccess, onSyncError, pullPublic, pullSalon, refreshSalon, removeMember, renameMe, requestPasswordReset, revokeInvite, schedulePush, signInWithPassword, signOutRemote, signUpWithPassword, updateOwnPassword, watchAuth } from './remote'
 import { blankState, freshId, guestState, seedState } from './seed'
 import { supabaseConfig } from './supabase'
 import type { Appointment, CheckoutRequest, Client, CrmSettings, DocTemplate, GiftCard, Loyalty, MediaItem, MediaOwner, Outreach, PayMethod, Product, Sale, Service, SignedDoc, Staff, StaffPrice, State, WaitEntry } from './types'
@@ -68,8 +68,11 @@ type Store = State & {
   ready: boolean
   syncError: string
   supabaseUrl: string | null
-  sendEmailCode: (email: string) => Promise<string | null>
-  confirmEmailCode: (email: string, code: string) => Promise<string | null>
+  mustSetPassword: boolean
+  signInWithPassword: (email: string, password: string) => Promise<string | null>
+  signUpWithPassword: (email: string, password: string) => Promise<{ error: string | null; needsEmailConfirm: boolean }>
+  requestPasswordReset: (email: string) => Promise<string | null>
+  setPassword: (password: string) => Promise<string | null>
   bookPublic: (input: { serviceId: string; staffId: string; date: string; start: string; name: string; phone: string; email: string }) => Promise<string | null>
 }
 
@@ -81,6 +84,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [checkout, setCheckout] = useState<CheckoutRequest | null>(null)
   const [ready, setReady] = useState(!usingSupabase)
   const [syncError, setSyncError] = useState('')
+  const [mustSetPassword, setMustSetPassword] = useState(false)
 
   const update = useCallback((recipe: (prev: State) => State) => {
     setState((prev) => {
@@ -105,7 +109,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!supabaseConfig()) return
-    return watchAuth((user) => {
+    return watchAuth((user, event) => {
+      if (event === 'PASSWORD_RECOVERY') setMustSetPassword(true)
       void (async () => {
         try {
           if (!user) {
@@ -135,6 +140,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       login: (email, name) => update((prev) => ({ ...prev, session: { email, name } })),
       logout: () => {
         if (supabaseConfig()) void signOutRemote()
+        setMustSetPassword(false)
         update((prev) => ({ ...prev, session: null }))
       },
       setSessionName: (name) => {
@@ -520,8 +526,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ready,
       syncError,
       supabaseUrl: supabaseConfig()?.url ?? null,
-      sendEmailCode: (email) => sendEmailCode(email),
-      confirmEmailCode: (email, code) => confirmEmailCode(email, code),
+      mustSetPassword,
+      signInWithPassword: (email, password) => signInWithPassword(email, password),
+      signUpWithPassword: (email, password) => signUpWithPassword(email, password),
+      requestPasswordReset: (email) => requestPasswordReset(email),
+      setPassword: async (password) => {
+        const message = await updateOwnPassword(password)
+        if (!message) setMustSetPassword(false)
+        return message
+      },
       bookPublic: async (input) => {
         const result = await bookPublic(input)
         if (typeof result === 'string') return result
@@ -540,7 +553,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return null
       },
     }
-  }, [state, checkout, update, usingSupabase, ready, syncError])
+  }, [state, checkout, update, usingSupabase, ready, syncError, mustSetPassword])
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
 }

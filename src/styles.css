@@ -129,7 +129,16 @@ img.mark, img.top-mark { object-fit: cover; background: #fff; }
 .product-name { color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: 0.16em; text-transform: uppercase; }
 .login-card p { color: var(--muted); }
 .code-hint { background: var(--accent-soft); color: #3b1d9e; border-radius: 14px; padding: 12px; }
-.code-hint strong { letter-spacing: 0.14em; }
+.login-links { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
+.login-links button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .quiet { text-align: center; color: var(--muted); font-size: 14px; }
 
 .shell { height: 100vh; display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); }
