@@ -508,10 +508,16 @@ export async function signInWithPassword(email: string, password: string) {
   return authMessage(error)
 }
 
+const CONFIRM_EMAIL_REDIRECT = 'https://studioevo-erp.vercel.app'
+
 export async function signUpWithPassword(email: string, password: string) {
   const supabase = getSupabase()
   if (!supabase) return { error: 'Supabase sem configuração', needsEmailConfirm: false }
-  const { data, error } = await supabase.auth.signUp({ email, password })
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: CONFIRM_EMAIL_REDIRECT },
+  })
   if (error) return { error: authMessage(error), needsEmailConfirm: false }
   if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
     return {
