@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
+import { LogoAdjust } from '../components/LogoAdjust'
 import { LogoMark } from '../components/LogoMark'
 import { accessRoleLabel, fmtMin } from '../format'
-import { fitLogo } from '../logo'
+import { loadLogoFile, type LogoSource } from '../logo'
 import { clearSupabaseConfig, saveSupabaseConfig } from '../supabase'
 import { useStore } from '../store'
 
@@ -19,15 +20,14 @@ export function Settings() {
   const [sbUrl, setSbUrl] = useState(supabaseUrl ?? '')
   const [sbKey, setSbKey] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const [adjust, setAdjust] = useState<LogoSource | null>(null)
   const hours = Array.from({ length: 18 }, (_, index) => (index + 6) * 60)
 
   async function pickLogo(file: File | undefined) {
     if (!file) return
     setError('')
     try {
-      const next = await fitLogo(file)
-      setLogo(next)
-      setBusiness({ logo: next })
+      setAdjust(await loadLogoFile(file))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não consegui usar essa imagem.')
     } finally {
@@ -79,7 +79,7 @@ export function Settings() {
               <button type="button" className="btn" onClick={() => fileRef.current?.click()}>Escolher logo</button>
               {logo ? <button type="button" className="btn" onClick={clearLogo}>Remover</button> : null}
             </div>
-            <p className="muted">Substitui a letra ao lado do nome. Uma imagem quadrada fica melhor.</p>
+            <p className="muted">Substitui a letra ao lado do nome. Depois de escolher, você enquadra a imagem no quadrado.</p>
           </div>
         </div>
         <label className="field"><span>Nome</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
@@ -110,6 +110,17 @@ export function Settings() {
           <a className="btn" href="#agendar">Abrir página pública</a>
         </div>
       </div>
+      {adjust ? (
+        <LogoAdjust
+          image={adjust}
+          onCancel={() => setAdjust(null)}
+          onConfirm={(next) => {
+            setLogo(next)
+            setBusiness({ logo: next })
+            setAdjust(null)
+          }}
+        />
+      ) : null}
       <h2>Acesso ao salão</h2>
       <AccessPanel />
       <h2>Supabase</h2>

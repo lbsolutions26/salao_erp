@@ -1,15 +1,59 @@
-const SIZE = 256
+const OUTPUT = 512
 const MAX_FILE = 8 * 1024 * 1024
+const WORKING_EDGE = 2048
+const PNG_LIMIT = 720_000
+
+export const LOGO_SIZE = OUTPUT
+export const LOGO_ZOOM_MIN = 0.4
+
+export type LogoPlacement = {
+  zoom: number
+  panX: number
+  panY: number
+}
+
+export type LogoSource = CanvasImageSource & { width: number; height: number }
 
 export function logoOf(value: unknown) {
   const logo = typeof value === 'string' ? value : ''
   return logo.startsWith('data:image/') ? logo : ''
 }
 
-export function fitLogo(file: File) {
+export function logoZoomMax(image: { width: number; height: number }) {
+  const short = Math.min(image.width, image.height)
+  if (!short) return 3
+  const coverZoom = Math.max(image.width, image.height) / short
+  return Math.max(3, coverZoom * 1.25)
+}
+
+export function logoBox(image: { width: number; height: number }, placement: LogoPlacement, frame: number) {
+  const contain = Math.min(frame / image.width, frame / image.height)
+  const scale = contain * placement.zoom
+  const w = image.width * scale
+  const h = image.height * scale
+  const x = (frame - w) / 2 + placement.panX * frame
+  const y = (frame - h) / 2 + placement.panY * frame
+  return { x, y, w, h }
+}
+
+export function clampPan(image: { width: number; height: number }, zoom: number, panX: number, panY: number) {
+  const box = logoBox(image, { zoom, panX: 0, panY: 0 }, 1)
+  const keepX = Math.min(box.w, 1) * 0.2
+  const keepY = Math.min(box.h, 1) * 0.2
+  const minX = keepX - box.w - (1 - box.w) / 2
+  const maxX = 1 - keepX - (1 - box.w) / 2
+  const minY = keepY - box.h - (1 - box.h) / 2
+  const maxY = 1 - keepY - (1 - box.h) / 2
+  return {
+    panX: Math.min(maxX, Math.max(minX, panX)),
+    panY: Math.min(maxY, Math.max(minY, panY)),
+  }
+}
+
+export function loadLogoFile(file: File) {
   if (!file.type.startsWith('image/')) return Promise.reject(new Error('Escolha uma imagem PNG, JPG ou WebP.'))
   if (file.size > MAX_FILE) return Promise.reject(new Error('Essa imagem passa de 8 MB.'))
-  return new Promise<string>((resolve, reject) => {
+  return new Promise<LogoSource>((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const image = new Image()
     image.onload = () => {
@@ -18,36 +62,7 @@ export function fitLogo(file: File) {
         reject(new Error('Não consegui ler essa imagem.'))
         return
       }
-      const canvas = document.createElement('canvas')
-      canvas.width = SIZE
-      canvas.height = SIZE
-      const ctx = canvas.getContext('2d')
-      if (!ctx) {
-        reject(new Error('Não consegui ler essa imagem.'))
-        return
-      }
-      const scale = Math.max(SIZE / image.width, SIZE / image.height)
-      const width = image.width * scale
-      const height = image.height * scale
-      ctx.clearRect(0, 0, SIZE, SIZE)
-      ctx.drawImage(image, (SIZE - width) / 2, (SIZE - height) / 2, width, height)
-      const pixels = ctx.getImageData(0, 0, SIZE, SIZE).data
-      let transparent = false
-      for (let index = 3; index < pixels.length; index += 16) {
-        if (pixels[index] < 250) {
-          transparent = true
-          break
-        }
-      }
-      const png = canvas.toDataURL('image/png')
-      if (transparent && png.length < 180_000) {
-        resolve(png)
-        return
-      }
-      ctx.globalCompositeOperation = 'destination-over'
-      ctx.fillStyle = '#ffffff'
-      ctx.fillRect(0, 0, SIZE, SIZE)
-      resolve(canvas.toDataURL('image/jpeg', 0.86))
+      resolve(workingCopy(image))
     }
     image.onerror = () => {
       URL.revokeObjectURL(url)
@@ -55,4 +70,51 @@ export function fitLogo(file: File) {
     }
     image.src = url
   })
+}
+
+function workingCopy(image: HTMLImageElement): LogoSource {
+  const edge = Math.max(image.width, image.height)
+  if (edge <= WORKING_EDGE) return image
+  const scale = WORKING_EDGE / edge
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(image.width * scale))
+  canvas.height = Math.max(1, Math.round(image.height * scale))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return image
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
+export function paintLogo(ctx: CanvasRenderingContext2D, image: LogoSource, placement: LogoPlacement) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, OUTPUT, OUTPUT)
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  const box = logoBox(image, placement, OUTPUT)
+  ctx.drawImage(image, box.x, box.y, box.w, box.h)
+}
+
+export function exportFramedLogo(image: LogoSource, placement: LogoPlacement) {
+  const canvas = document.createElement('canvas')
+  canvas.width = OUTPUT
+  canvas.height = OUTPUT
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Não consegui ler essa imagem.')
+  paintLogo(ctx, image, placement)
+  const pixels = ctx.getImageData(0, 0, OUTPUT, OUTPUT).data
+  let transparent = false
+  for (let index = 3; index < pixels.length; index += 16) {
+    if (pixels[index] < 250) {
+      transparent = true
+      break
+    }
+  }
+  const png = canvas.toDataURL('image/png')
+  if (transparent && png.length < PNG_LIMIT) return png
+  ctx.globalCompositeOperation = 'destination-over'
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, OUTPUT, OUTPUT)
+  return canvas.toDataURL('image/jpeg', 0.86)
 }

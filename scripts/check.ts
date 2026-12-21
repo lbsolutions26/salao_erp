@@ -1,4 +1,5 @@
 import { addDays, parseMin, ymd } from '../src/format.ts'
+import { clampPan, logoBox } from '../src/logo.ts'
 import { availableSlots, clashes, layoutLanes, overlaps } from '../src/logic.ts'
 import { commissionFor, priceFor } from '../src/money.ts'
 import { seedState } from '../src/seed.ts'
@@ -83,5 +84,24 @@ assert(corte !== undefined && commissionFor(ana, [{ name: corte.name, qty: 1, pr
 assert(demo.sales.some((sale) => sale.commission > 0), 'vendas da demo têm comissão')
 assert(demo.clients.find((client) => client.id === 'cli_marina')?.allergies === 'Amônia', 'alergia da Marina')
 assert(demo.giftCards.some((card) => card.code === 'LUME30' && card.balance === 30), 'vale da demo')
+
+const wide = { width: 600, height: 200 }
+const fitted = logoBox(wide, { zoom: 1, panX: 0, panY: 0 }, 280)
+assert(fitted.x >= -1e-6 && fitted.y >= -1e-6, 'logo horizontal cabe no quadro')
+assert(fitted.x + fitted.w <= 280 + 1e-6 && fitted.y + fitted.h <= 280 + 1e-6, 'logo horizontal não passa do quadro')
+const square = logoBox({ width: 400, height: 400 }, { zoom: 1, panX: 0, panY: 0 }, 512)
+assert(Math.abs(square.x) < 1e-6 && Math.abs(square.y) < 1e-6 && Math.abs(square.w - 512) < 1e-6, 'logo quadrado preenche')
+const preview = logoBox(wide, { zoom: 1.4, panX: 0.08, panY: -0.05 }, 280)
+const output = logoBox(wide, { zoom: 1.4, panX: 0.08, panY: -0.05 }, 512)
+assert(Math.abs(preview.x / 280 - output.x / 512) < 1e-9, 'enquadramento igual na prévia e no arquivo')
+assert(Math.abs(preview.y / 280 - output.y / 512) < 1e-9, 'posição igual na prévia e no arquivo')
+assert(Math.abs(preview.w / 280 - output.w / 512) < 1e-9, 'largura igual na prévia e no arquivo')
+const tight = logoBox(wide, { zoom: 3, panX: 0, panY: 0 }, 512)
+assert(tight.x <= 1e-6 && tight.y <= 1e-6 && tight.x + tight.w >= 512 - 1e-6 && tight.y + tight.h >= 512 - 1e-6, 'zoom cobre o quadro')
+const held = clampPan(wide, 1, 40, -40)
+const heldBox = logoBox(wide, { zoom: 1, ...held }, 100)
+const overlapW = Math.min(heldBox.x + heldBox.w, 100) - Math.max(heldBox.x, 0)
+const overlapH = Math.min(heldBox.y + heldBox.h, 100) - Math.max(heldBox.y, 0)
+assert(overlapW > 1 && overlapH > 1, 'o arraste mantém a imagem no quadro')
 
 console.log('ok')
