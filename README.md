@@ -1,10 +1,10 @@
-# StudioEvo
+# studioevo.
 
-StudioEvo by EVOLUA LAB
+studioevo. by EVOLUA LAB
 
 A evolucao da sua gestao.
 
-Gestão para salões: agenda, clientes, vendas, equipe, documentos e página de agendamento.
+Sistema de gestao para saloes, barbearias e estetica.
 
 ## Scripts
 

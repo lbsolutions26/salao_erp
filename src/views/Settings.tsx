@@ -266,7 +266,7 @@ function AccessPanel() {
               </select>
             </label>
           </div>
-          <p className="muted">O StudioEvo não envia e-mail de convite. A pessoa entra neste mesmo site com esse e-mail. Se a conta for nova, ela cai neste salão em vez de criar outro.</p>
+          <p className="muted">O studioevo. não envia e-mail de convite. A pessoa entra neste mesmo site com esse e-mail. Se a conta for nova, ela cai neste salão em vez de criar outro.</p>
           {error ? <p className="warn">{error}</p> : null}
           <div className="row">
             <button type="button" className="btn primary" disabled={busy} onClick={() => void invite()}>Convidar</button>

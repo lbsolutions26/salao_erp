@@ -140,6 +140,6 @@ export const PAY_LABEL: Record<PayMethod, string> = {
 
 export const PAY_ORDER: PayMethod[] = ['pix', 'credito', 'debito', 'dinheiro']
 
-export const BRAND_COLOR = '#ff5a1f'
+export const BRAND_COLOR = '#D58B45'
 
 export const PALETTE = [BRAND_COLOR, '#0f766e', '#db2777', '#c2410c', '#0369a1', '#7c3aed', '#3f6212', '#be123c']

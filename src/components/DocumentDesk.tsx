@@ -48,9 +48,10 @@ function printDoc(doc: SignedDoc, company: string) {
     .join('')
   const src = doc.signature.startsWith('data:image/') ? doc.signature : ''
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.templateName)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap">
 <style>
-  body { font-family: Georgia, serif; max-width: 720px; margin: 32px auto; color: #1c1917; }
-  h1 { font-size: 22px; margin-bottom: 4px; }
+  body { font-family: Inter, sans-serif; font-weight: 400; max-width: 720px; margin: 32px auto; color: #101111; }
+  h1 { font-size: 22px; margin-bottom: 4px; font-weight: 700; }
   .muted { color: #78716c; }
   pre { white-space: pre-wrap; font-family: inherit; line-height: 1.5; }
   img { max-width: 320px; display: block; }

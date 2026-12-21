@@ -1,12 +1,12 @@
 {
-  "name": "StudioEvo",
-  "short_name": "StudioEvo",
-  "description": "StudioEvo by EVOLUA LAB. A evolucao da sua gestao.",
+  "name": "studioevo.",
+  "short_name": "studioevo.",
+  "description": "A evolucao da sua gestao. Sistema de gestao para saloes, barbearias e estetica.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0c0c0e",
-  "theme_color": "#0c0c0e",
+  "background_color": "#F8F7F5",
+  "theme_color": "#F8F7F5",
   "lang": "pt-BR",
   "icons": [
     {

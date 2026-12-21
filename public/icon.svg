@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="8" fill="#0c0c0e"/>
-  <text x="8" y="22" font-size="16" font-family="Segoe UI, sans-serif" font-weight="700" fill="#f4f4f5">s</text>
-  <circle cx="23.2" cy="20.2" r="2.3" fill="#ff5a1f"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="studioevo.">
+  <rect width="64" height="64" rx="14" fill="#101111"/>
+  <text x="32" y="42" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="28" font-weight="700">
+    <tspan fill="#F8F7F5">s</tspan><tspan fill="#D58B45">e.</tspan>
+  </text>
 </svg>

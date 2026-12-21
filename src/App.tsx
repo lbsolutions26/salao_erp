@@ -50,7 +50,7 @@ function Root() {
 
   useEffect(() => {
     const page = NAV.find((item) => item.hash === hash)?.label
-    document.title = page ? `${page} · ${business.name}` : hash === '#agendar' ? `Agendar · ${business.name}` : business.name || 'StudioEvo'
+    document.title = page ? `${page} · ${business.name}` : hash === '#agendar' ? `Agendar · ${business.name}` : business.name || 'studioevo.'
   }, [hash, business.name])
 
   if (usingSupabase && !ready && hash !== '#agendar') {
@@ -137,8 +137,9 @@ function Root() {
             <span className="top-lockup">
               <Wordmark className="top-wordmark" />
               <span className="top-sign">
-                <span>StudioEvo by EVOLUA LAB</span>
+                <span>studioevo. by EVOLUA LAB</span>
                 <span className="brand-slogan">A evolucao da sua gestao.</span>
+                <span className="brand-desc">Sistema de gestao para saloes, barbearias e estetica.</span>
               </span>
               <strong>{business.name}</strong>
               <h1>{title}</h1>
