@@ -1,7 +1,7 @@
 import { defaultCrm, defaultLoyalty } from './crm'
 import { logoOf } from './logo'
 import { bindMediaBusiness, mediaRows } from './mediaFiles'
-import { nameFromEmail } from './format'
+import { BRAND_COLOR, nameFromEmail } from './format'
 import { loadLocal, localSalonRaw } from './local'
 import { blankState, freshId, guestState } from './seed'
 import { getSupabase } from './supabase'
@@ -116,7 +116,7 @@ function mapStaff(row: Record<string, unknown>): Staff {
     id: String(row.id),
     name: String(row.name ?? ''),
     role: String(row.role ?? ''),
-    color: String(row.color ?? '#6d4aff'),
+    color: String(row.color ?? BRAND_COLOR),
     email: String(row.email ?? ''),
     phone: String(row.phone ?? ''),
     bookable: Boolean(row.bookable),

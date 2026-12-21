@@ -1,0 +1,19 @@
+{
+  "name": "StudioEvo",
+  "short_name": "StudioEvo",
+  "description": "StudioEvo by EVOLUA LAB. A evolucao da sua gestao.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c0c0e",
+  "theme_color": "#0c0c0e",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

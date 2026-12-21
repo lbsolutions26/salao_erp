@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { BrandSignature } from '../components/BrandMark'
 import { LogoMark } from '../components/LogoMark'
 import { addDays, digits, fmtMin, initials, money, parseMin, todayStr } from '../format'
 import { priceFor } from '../money'
@@ -122,7 +123,7 @@ export function Booking() {
         <p className="eyebrow">{business.city || 'Agendamento online'}</p>
         <div className="name-lockup">
           <h1>{business.name}</h1>
-          <p className="product-name">Frexa</p>
+          <BrandSignature />
         </div>
         <p className="lede">Escolha o serviço, o profissional e o horário.</p>
         {done ? (

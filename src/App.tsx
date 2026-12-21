@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BrandSignature, Wordmark } from './components/BrandMark'
 import { Checkout } from './components/Checkout'
 import { Icon, type IconName } from './components/Icon'
 import { LogoMark } from './components/LogoMark'
@@ -49,13 +50,16 @@ function Root() {
 
   useEffect(() => {
     const page = NAV.find((item) => item.hash === hash)?.label
-    document.title = page ? `${page} · ${business.name}` : hash === '#agendar' ? `Agendar · ${business.name}` : business.name || 'Frexa'
+    document.title = page ? `${page} · ${business.name}` : hash === '#agendar' ? `Agendar · ${business.name}` : business.name || 'StudioEvo'
   }, [hash, business.name])
 
   if (usingSupabase && !ready && hash !== '#agendar') {
     return (
       <main className="login">
-        <p>Carregando o salão…</p>
+        <div className="login-card">
+          <BrandSignature />
+          <p>Carregando o salão…</p>
+        </div>
       </main>
     )
   }
@@ -85,7 +89,7 @@ function Root() {
           <LogoMark name={business.name} logo={business.logo} />
           <span>
             <strong>{business.name}</strong>
-            <small>Frexa</small>
+            <BrandSignature />
           </span>
         </div>
         <nav className="nav">
@@ -131,6 +135,11 @@ function Root() {
           <div className="top-title">
             <LogoMark name={business.name} logo={business.logo} className="top-mark" />
             <span className="top-lockup">
+              <Wordmark className="top-wordmark" />
+              <span className="top-sign">
+                <span>StudioEvo by EVOLUA LAB</span>
+                <span className="brand-slogan">A evolucao da sua gestao.</span>
+              </span>
               <strong>{business.name}</strong>
               <h1>{title}</h1>
             </span>

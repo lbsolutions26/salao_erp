@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon'
 import {
   addDays,
   dayLabel,
+  BRAND_COLOR,
   dayNumber,
   firstName,
   fmtMin,
@@ -182,7 +183,7 @@ export function Calendar() {
           staffId: staffFilter === 'all' ? '' : staffFilter,
           title: weekdayShort(day),
           subtitle: String(dayNumber(day)),
-          color: day === today ? '#6d4aff' : '#a8a29e',
+          color: day === today ? BRAND_COLOR : '#a8a29e',
           mark: '',
         }))
       : people.map((person) => ({

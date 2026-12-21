@@ -521,7 +521,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       restoreDemo: () => update((prev) => ({ ...seedState(), session: prev.session })),
       startBlank: () =>
-        update((prev) => blankState(prev.session ?? { email: 'voce@frexa.local', name: 'Você' })),
+        update((prev) => blankState(prev.session ?? { email: 'voce@studioevo.local', name: 'Você' })),
       usingSupabase,
       ready,
       syncError,

@@ -1,5 +1,5 @@
 import { defaultCrm, defaultLoyalty } from './crm'
-import { addDays, parseMin, todayStr, ymd } from './format'
+import { addDays, BRAND_COLOR, parseMin, todayStr, ymd } from './format'
 import { commissionFor } from './money'
 import { defaultTemplates } from './templates'
 import type { Appointment, Client, PayMethod, Product, Sale, Service, Session, Staff, State, Status, WaitEntry } from './types'
@@ -24,7 +24,7 @@ const PRODUCTS: Product[] = [
 ]
 
 const STAFF: Staff[] = [
-  { id: 'stf_ana', name: 'Ana Ribeiro', role: 'Colorista', color: '#6d4aff', email: 'ana@lumestudio.com.br', phone: '(11) 98810-1001', bookable: true, workStart: '09:00', workEnd: '18:00', commissionPercent: 40 },
+  { id: 'stf_ana', name: 'Ana Ribeiro', role: 'Colorista', color: BRAND_COLOR, email: 'ana@lumestudio.com.br', phone: '(11) 98810-1001', bookable: true, workStart: '09:00', workEnd: '18:00', commissionPercent: 40 },
   { id: 'stf_bruno', name: 'Bruno Alves', role: 'Barbeiro', color: '#0f766e', email: 'bruno@lumestudio.com.br', phone: '(11) 98810-1002', bookable: true, workStart: '09:00', workEnd: '19:00', commissionPercent: 35 },
   { id: 'stf_clara', name: 'Clara Mendes', role: 'Nail designer', color: '#db2777', email: 'clara@lumestudio.com.br', phone: '(11) 98810-1003', bookable: true, workStart: '10:00', workEnd: '19:00', commissionPercent: 30 },
   { id: 'stf_diego', name: 'Diego Santos', role: 'Esteticista', color: '#c2410c', email: 'diego@lumestudio.com.br', phone: '(11) 98810-1004', bookable: true, workStart: '11:00', workEnd: '20:00', commissionPercent: 25 },
@@ -249,7 +249,7 @@ export function blankState(session: Session): State {
         id: crypto.randomUUID(),
         name: session.name,
         role: 'Profissional',
-        color: '#6d4aff',
+        color: BRAND_COLOR,
         email: session.email,
         phone: '',
         bookable: true,

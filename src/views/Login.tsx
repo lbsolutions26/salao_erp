@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { BrandSignature } from '../components/BrandMark'
 import { LogoMark } from '../components/LogoMark'
 import { nameFromEmail } from '../format'
 import { useStore } from '../store'
@@ -98,7 +99,7 @@ export function Login() {
         <LogoMark name={business.name} logo={business.logo} />
         <div className="name-lockup">
           <h1>{business.name}</h1>
-          <p className="product-name">Frexa</p>
+          <BrandSignature />
         </div>
         <p>{title}</p>
         <label className="field">
@@ -172,7 +173,7 @@ export function SetPassword() {
         <LogoMark name={business.name} logo={business.logo} />
         <div className="name-lockup">
           <h1>{business.name}</h1>
-          <p className="product-name">Frexa</p>
+          <BrandSignature />
         </div>
         <p>Escolha a senha desta conta. Depois disso, entre com e-mail e senha.</p>
         <label className="field">
