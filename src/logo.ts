@@ -5,6 +5,10 @@ const PNG_LIMIT = 720_000
 
 export const LOGO_SIZE = OUTPUT
 export const LOGO_ZOOM_MIN = 0.4
+/** Curva do selo: 12px num quadro de 36px. O editor usa a mesma. */
+export const LOGO_SLOT_RADIUS = 12 / 36
+/** Um pixel a mais no selo de 36px, para a curva não raspar a arte. */
+const LOGO_FIT_RADIUS = 13 / 36
 
 export type LogoPlacement = {
   zoom: number
@@ -34,6 +38,28 @@ export function logoBox(image: { width: number; height: number }, placement: Log
   const x = (frame - w) / 2 + placement.panX * frame
   const y = (frame - h) / 2 + placement.panY * frame
   return { x, y, w, h }
+}
+
+export function logoClearsRadius(image: { width: number; height: number }, zoom: number, radius: number) {
+  const box = logoBox(image, { zoom, panX: 0, panY: 0 }, 1)
+  if (box.x < -1e-6 || box.y < -1e-6 || box.x + box.w > 1 + 1e-6 || box.y + box.h > 1 + 1e-6) return false
+  if (box.x >= radius - 1e-9 || box.y >= radius - 1e-9) return true
+  const dx = box.x - radius
+  const dy = box.y - radius
+  return dx * dx + dy * dy <= radius * radius + 1e-8
+}
+
+export function logoFitZoom(image: { width: number; height: number }) {
+  if (!image.width || !image.height) return 1
+  if (logoClearsRadius(image, 1, LOGO_FIT_RADIUS)) return 1
+  let low = LOGO_ZOOM_MIN
+  let high = 1
+  for (let step = 0; step < 24; step += 1) {
+    const mid = (low + high) / 2
+    if (logoClearsRadius(image, mid, LOGO_FIT_RADIUS)) low = mid
+    else high = mid
+  }
+  return Math.max(LOGO_ZOOM_MIN, Math.floor(low * 100) / 100)
 }
 
 export function clampPan(image: { width: number; height: number }, zoom: number, panX: number, panY: number) {

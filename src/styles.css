@@ -103,17 +103,18 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(213, 139, 69
 .empty { color: var(--muted); padding: 28px 8px; }
 
 .mark, .top-mark {
-  width: 36px; height: 36px; border-radius: 12px;
+  width: 36px; height: 36px;
+  border-radius: calc(100% * 12 / 36);
   display: inline-grid; place-items: center;
   background: var(--accent); color: var(--on-accent);
   font-family: var(--font); font-size: 20px; font-weight: 700;
   overflow: hidden; flex: none;
 }
 img.mark, img.top-mark { object-fit: contain; background: #fff; }
-.top-mark { display: none; width: 28px; height: 28px; border-radius: 9px; font-size: 16px; }
+.top-mark { display: none; width: 28px; height: 28px; font-size: 16px; }
 .logo-row { display: flex; align-items: center; gap: 14px; }
 .logo-row .stack { gap: 6px; }
-.mark.logo-preview { width: 64px; height: 64px; border-radius: 18px; font-size: 28px; }
+.mark.logo-preview { width: 64px; height: 64px; font-size: 28px; }
 .logo-editor-back {
   position: fixed; inset: 0; z-index: 70;
   background: rgba(16, 17, 17, 0.45);
@@ -137,7 +138,7 @@ img.mark, img.top-mark { object-fit: contain; background: #fff; }
   width: min(280px, 100%);
   margin: 0 auto;
   aspect-ratio: 1;
-  border-radius: 33%;
+  border-radius: calc(100% * 12 / 36);
   overflow: hidden;
   background: #fff;
   border: 1px solid var(--line);

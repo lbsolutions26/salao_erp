@@ -1,5 +1,5 @@
 import { addDays, parseMin, ymd } from '../src/format.ts'
-import { clampPan, logoBox } from '../src/logo.ts'
+import { clampPan, logoBox, logoClearsRadius, logoFitZoom, LOGO_SLOT_RADIUS } from '../src/logo.ts'
 import { availableSlots, clashes, layoutLanes, overlaps } from '../src/logic.ts'
 import { commissionFor, priceFor } from '../src/money.ts'
 import { seedState } from '../src/seed.ts'
@@ -103,5 +103,15 @@ const heldBox = logoBox(wide, { zoom: 1, ...held }, 100)
 const overlapW = Math.min(heldBox.x + heldBox.w, 100) - Math.max(heldBox.x, 0)
 const overlapH = Math.min(heldBox.y + heldBox.h, 100) - Math.max(heldBox.y, 0)
 assert(overlapW > 1 && overlapH > 1, 'o arraste mantém a imagem no quadro')
+
+const banner = { width: 640, height: 320 }
+assert(!logoClearsRadius(banner, 1, LOGO_SLOT_RADIUS), 'logo horizontal na escala cheia encosta na curva')
+const bannerZoom = logoFitZoom(banner)
+assert(bannerZoom < 1 && bannerZoom >= 0.4, 'logo horizontal começa menor que a escala cheia')
+assert(logoClearsRadius(banner, bannerZoom, LOGO_SLOT_RADIUS), 'escala inicial cabe no quadrado visível')
+const squareZoom = logoFitZoom({ width: 500, height: 500 })
+assert(logoClearsRadius({ width: 500, height: 500 }, squareZoom, LOGO_SLOT_RADIUS), 'logo quadrado também cabe na curva')
+const strip = { width: 900, height: 180 }
+assert(logoFitZoom(strip) === 1 && logoClearsRadius(strip, 1, LOGO_SLOT_RADIUS), 'logo bem largo já cabe inteiro')
 
 console.log('ok')

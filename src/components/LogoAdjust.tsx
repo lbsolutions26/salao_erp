@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from './Icon'
-import { clampPan, exportFramedLogo, LOGO_SIZE, LOGO_ZOOM_MIN, logoZoomMax, paintLogo, type LogoPlacement, type LogoSource } from '../logo'
+import { clampPan, exportFramedLogo, LOGO_SIZE, LOGO_ZOOM_MIN, logoFitZoom, logoZoomMax, paintLogo, type LogoPlacement, type LogoSource } from '../logo'
 
 export function LogoAdjust({
   image,
@@ -16,7 +16,7 @@ export function LogoAdjust({
   const dialogRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; panX: number; panY: number; zoom: number } | null>(null)
   const maxZoom = logoZoomMax(image)
-  const [placement, setPlacement] = useState<LogoPlacement>({ zoom: 1, panX: 0, panY: 0 })
+  const [placement, setPlacement] = useState<LogoPlacement>(() => ({ zoom: logoFitZoom(image), panX: 0, panY: 0 }))
   const [error, setError] = useState('')
 
   useLayoutEffect(() => {
