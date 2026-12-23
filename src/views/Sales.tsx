@@ -48,6 +48,7 @@ export function Sales() {
         <button
           type="button"
           className="btn primary"
+          data-write=""
           onClick={() => {
             const person = staff.find((item) => item.bookable) ?? staff[0]
             if (!person) return
@@ -56,7 +57,7 @@ export function Sales() {
         >
           Nova venda
         </button>
-        <button type="button" className="btn" onClick={() => { setGiftError(''); setGiftOpen(true) }}>Emitir vale</button>
+        <button type="button" className="btn" data-write="" onClick={() => { setGiftError(''); setGiftOpen(true) }}>Emitir vale</button>
       </div>
       <div className="stats">
         <div className="stat"><b>{money(total)}</b><span>no período</span></div>
@@ -94,7 +95,7 @@ export function Sales() {
               <Field label="Motivo do estorno">
                 <input value={reason} onChange={(e) => setReason(e.target.value)} />
               </Field>
-              <button type="button" className="btn danger" onClick={() => { if (confirm('Estornar esta venda? O estoque, os pontos, o crédito e o vale voltam.')) refundSale(opened.id, reason) }}>
+              <button type="button" className="btn danger" data-write="" onClick={() => { if (confirm('Estornar esta venda? O estoque, os pontos, o crédito e o vale voltam.')) refundSale(opened.id, reason) }}>
                 Estornar
               </button>
             </div>
@@ -109,6 +110,7 @@ export function Sales() {
             <button
               type="button"
               className="btn primary"
+              data-write=""
               onClick={() => {
                 const person = staff.find((item) => item.bookable) ?? staff[0]
                 if (!person) return

@@ -1,15 +1,81 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BrandSignature } from '../components/BrandMark'
 import { LogoMark } from '../components/LogoMark'
 import { addDays, digits, fmtMin, initials, money, parseMin, todayStr } from '../format'
 import { priceFor } from '../money'
 import { availableSlots } from '../logic'
+import { bookPublic, pullPublic } from '../remote'
 import { useStore } from '../store'
-import type { Staff } from '../types'
+import type { Staff, State } from '../types'
 
-export function Booking() {
-  const { business, services, staff, staffPrices, appointments, clients, session, usingSupabase, addClient, addAppointment, bookPublic } = useStore()
+export function BookingAsk() {
+  return (
+    <main className="book">
+      <div className="book-card">
+        <h1>Agendamento</h1>
+        <p className="lede">Peça o link do salão. Ele termina em #agendar/nome-do-salao e abre só aquele salão.</p>
+      </div>
+    </main>
+  )
+}
+
+export function BookingMissing() {
+  return (
+    <main className="book">
+      <div className="book-card">
+        <h1>Link indisponível</h1>
+        <p className="lede">Este link não está recebendo agendamentos. Peça o link atualizado do salão.</p>
+      </div>
+    </main>
+  )
+}
+
+export function Booking({ slug = '' }: { slug?: string }) {
+  const store = useStore()
+  const [remote, setRemote] = useState<State | null>(null)
+  const [phase, setPhase] = useState<'ask' | 'load' | 'missing' | 'ready'>(store.usingSupabase ? (slug ? 'load' : 'ask') : 'ready')
+  const source = store.usingSupabase ? remote : store
+  const business = source?.business ?? store.business
+  const services = source?.services ?? []
+  const staff = source?.staff ?? []
+  const staffPrices = source?.staffPrices ?? []
+  const appointments = source?.appointments ?? []
+  const clients = source?.clients ?? []
+  const { session, usingSupabase, addClient, addAppointment } = store
   const bookable = staff.filter((person) => person.bookable)
+
+  useEffect(() => {
+    if (!usingSupabase) {
+      setPhase('ready')
+      return
+    }
+    if (!slug) {
+      setRemote(null)
+      setPhase('ask')
+      return
+    }
+    let cancel = false
+    setPhase('load')
+    void pullPublic(slug)
+      .then((result) => {
+        if (cancel) return
+        if (!result) {
+          setRemote(null)
+          setPhase('missing')
+          return
+        }
+        setRemote(result)
+        setPhase('ready')
+      })
+      .catch(() => {
+        if (cancel) return
+        setRemote(null)
+        setPhase('missing')
+      })
+    return () => {
+      cancel = true
+    }
+  }, [slug, usingSupabase])
   const [serviceId, setServiceId] = useState(services[0]?.id ?? '')
   const [staffId, setStaffId] = useState('')
   const [date, setDate] = useState(todayStr())
@@ -76,8 +142,9 @@ export function Booking() {
       return
     }
     const when = `${date.split('-').reverse().join('/')} às ${fmtMin(start)}`
-    if (usingSupabase && !session) {
+    if (usingSupabase) {
       void bookPublic({
+        slug,
         serviceId: service.id,
         staffId: person.id,
         date,
@@ -85,9 +152,9 @@ export function Booking() {
         name: name.trim(),
         phone: phone.trim(),
         email: email.trim(),
-      }).then((message) => {
-        if (message) {
-          setError(message)
+      }).then((result) => {
+        if (typeof result === 'string') {
+          setError(result)
           return
         }
         setDone({ when, service: service.name, person: person.name })
@@ -112,6 +179,18 @@ export function Booking() {
     setError('')
     setStep(4)
   }
+
+  if (usingSupabase && phase === 'ask') return <BookingAsk />
+  if (usingSupabase && phase === 'load') {
+    return (
+      <main className="book">
+        <div className="book-card">
+          <p>Carregando o salão…</p>
+        </div>
+      </main>
+    )
+  }
+  if (usingSupabase && (phase === 'missing' || !remote)) return <BookingMissing />
 
   return (
     <main className="book">

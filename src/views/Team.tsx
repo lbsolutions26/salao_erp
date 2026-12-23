@@ -17,7 +17,7 @@ const empty = (): Omit<Staff, 'id'> => ({
 })
 
 export function Team() {
-  const { staff, services, staffPrices, appointments, addStaff, updateStaff, setStaffPrices } = useStore()
+  const { staff, services, staffPrices, appointments, business, addStaff, updateStaff, setStaffPrices } = useStore()
   const [form, setForm] = useState<(Omit<Staff, 'id'> & { id?: string }) | null>(null)
   const [prices, setPrices] = useState<Record<string, string>>({})
   const hours = Array.from({ length: 17 }, (_, index) => (index + 6) * 60)
@@ -57,7 +57,11 @@ export function Team() {
     <section className="page">
       <div className="page-head">
         <p className="lede">Quem aparece na agenda e em quais horários pode ser reservado.</p>
-        <button type="button" className="btn primary" onClick={() => setForm({ ...empty(), color: PALETTE[staff.length % PALETTE.length] })}>Adicionar</button>
+        {business.status === 'trial' && staff.length >= 10 ? (
+          <p className="warn">O teste grátis permite até 10 profissionais.</p>
+        ) : (
+          <button type="button" className="btn primary" data-write="" onClick={() => setForm({ ...empty(), color: PALETTE[staff.length % PALETTE.length] })}>Adicionar</button>
+        )}
       </div>
       <div className="team-grid">
         {staff.map((person) => {
@@ -85,7 +89,7 @@ export function Team() {
         <Drawer
           title={form.id ? form.name || 'Profissional' : 'Novo profissional'}
           onClose={() => setForm(null)}
-          footer={<button type="button" className="btn primary" onClick={save}>Salvar</button>}
+          footer={<button type="button" className="btn primary" data-write="" onClick={save}>Salvar</button>}
         >
           <div className="stack">
             <Field label="Nome"><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>

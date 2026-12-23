@@ -3,7 +3,8 @@ import { nameFromEmail, nowStamp, ymd } from './format'
 import { loadLocal } from './local'
 import { deleteStoredMedia, prepareMedia, saveStoredMedia } from './mediaFiles'
 import { commissionFor } from './money'
-import { acceptInvite, bookPublic, createInvite, loadAccess, onSyncError, pullPublic, pullSalon, refreshSalon, removeMember, renameMe, requestPasswordReset, revokeInvite, schedulePush, signInWithPassword, signOutRemote, signUpWithPassword, updateOwnPassword, watchAuth } from './remote'
+import { acceptInvite, createInvite, loadAccess, loadLab, onSyncError, pullSalon, refreshSalon, removeMember, renameMe, requestPasswordReset, revokeInvite, saveSalonProfile, schedulePush, signInWithPassword, signOutRemote, signUpWithPassword, updateOwnPassword, watchAuth } from './remote'
+import { accessOf, READ_ONLY_MESSAGE } from './trial'
 import { blankState, freshId, guestState, seedState } from './seed'
 import { supabaseConfig } from './supabase'
 import type { Appointment, CheckoutRequest, Client, CrmSettings, DocTemplate, GiftCard, Loyalty, MediaItem, MediaOwner, Outreach, PayMethod, Product, Sale, Service, SignedDoc, Staff, StaffPrice, State, WaitEntry } from './types'
@@ -69,11 +70,15 @@ type Store = State & {
   syncError: string
   supabaseUrl: string | null
   mustSetPassword: boolean
+  readOnly: boolean
+  lab: boolean
+  noSalon: boolean
+  labWhatsapp: string
   signInWithPassword: (email: string, password: string) => Promise<string | null>
-  signUpWithPassword: (email: string, password: string) => Promise<{ error: string | null; needsEmailConfirm: boolean }>
+  signUpWithPassword: (email: string, password: string, trialCode?: string) => Promise<{ error: string | null; needsEmailConfirm: boolean }>
   requestPasswordReset: (email: string) => Promise<string | null>
   setPassword: (password: string) => Promise<string | null>
-  bookPublic: (input: { serviceId: string; staffId: string; date: string; start: string; name: string; phone: string; email: string }) => Promise<string | null>
+  saveProfile: (patch: { name: string; city: string; contactWhatsapp: string; slug: string }) => Promise<string | null>
 }
 
 const Ctx = createContext<Store | null>(null)
@@ -85,10 +90,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(!usingSupabase)
   const [syncError, setSyncError] = useState('')
   const [mustSetPassword, setMustSetPassword] = useState(false)
+  const [lab, setLab] = useState(false)
+  const [noSalon, setNoSalon] = useState(false)
+  const [labWhatsapp, setLabWhatsapp] = useState('')
 
   const update = useCallback((recipe: (prev: State) => State) => {
     setState((prev) => {
       const next = recipe(prev)
+      const locked = supabaseConfig() !== null && !accessOf(prev.business, true).canWrite
+      if (locked) {
+        const { session: previousSession, ...previousBody } = prev
+        const { session: nextSession, ...nextBody } = next
+        const bodySame = JSON.stringify(previousBody) === JSON.stringify(nextBody)
+        const loggingOut = Boolean(previousSession) && !nextSession && bodySame
+        const untouched = bodySame && previousSession?.email === nextSession?.email && previousSession?.name === nextSession?.name
+        if (!loggingOut && !untouched) {
+          queueMicrotask(() => setSyncError(READ_ONLY_MESSAGE))
+          return prev
+        }
+      }
       if (supabaseConfig()) {
         if (next.session) schedulePush(next)
       } else {
@@ -114,12 +134,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       void (async () => {
         try {
           if (!user) {
-            const pub = location.hash === '#agendar' ? await pullPublic() : guestState()
-            setState(pub)
+            setState(guestState())
+            setNoSalon(false)
+            setLab(false)
+            setLabWhatsapp('')
             setSyncError('')
           } else {
             const next = await pullSalon(user.id, user.email, nameFromEmail(user.email))
-            setState(next)
+            const who = await loadLab()
+            setState(next.state)
+            setNoSalon(next.noSalon)
+            setLab(who.lab)
+            setLabWhatsapp(who.whatsapp)
             setSyncError('')
           }
         } catch (error) {
@@ -179,6 +205,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       setBusiness: (patch) => update((prev) => ({ ...prev, business: { ...prev.business, ...patch } })),
       addMedia: async (ownerKind, ownerId, file) => {
+        if (usingSupabase && !accessOf(state.business, true).canWrite) return READ_ONLY_MESSAGE
         try {
           const prepared = await prepareMedia(file)
           const id = freshId()
@@ -199,6 +226,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       },
       removeMedia: async (id) => {
+        if (usingSupabase && !accessOf(state.business, true).canWrite) return READ_ONLY_MESSAGE
         try {
           await deleteStoredMedia(id)
         } catch (error) {
@@ -528,32 +556,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       supabaseUrl: supabaseConfig()?.url ?? null,
       mustSetPassword,
       signInWithPassword: (email, password) => signInWithPassword(email, password),
-      signUpWithPassword: (email, password) => signUpWithPassword(email, password),
+      readOnly: usingSupabase && !accessOf(state.business, true).canWrite,
+      lab,
+      noSalon,
+      labWhatsapp,
+      signUpWithPassword: (email, password, trialCode = '') => signUpWithPassword(email, password, trialCode),
+      saveProfile: async (patch) => {
+        if (usingSupabase && !accessOf(state.business, true).canWrite) return READ_ONLY_MESSAGE
+        const message = await saveSalonProfile(patch)
+        if (message) return message
+        setState((prev) => {
+          const next = { ...prev, business: { ...prev.business, ...patch, slug: patch.slug.trim().toLowerCase() } }
+          if (supabaseConfig() && next.session) schedulePush(next)
+          return next
+        })
+        return null
+      },
       requestPasswordReset: (email) => requestPasswordReset(email),
       setPassword: async (password) => {
         const message = await updateOwnPassword(password)
         if (!message) setMustSetPassword(false)
         return message
       },
-      bookPublic: async (input) => {
-        const result = await bookPublic(input)
-        if (typeof result === 'string') return result
-        const appt: Appointment = {
-          id: result.id,
-          clientId: null,
-          clientName: input.name,
-          staffId: input.staffId,
-          serviceId: input.serviceId,
-          date: input.date,
-          start: input.start,
-          status: 'booked',
-          notes: 'Agendado pelo link',
-        }
-        setState((prev) => ({ ...prev, appointments: [...prev.appointments, appt] }))
-        return null
-      },
     }
-  }, [state, checkout, update, usingSupabase, ready, syncError, mustSetPassword])
+  }, [state, checkout, update, usingSupabase, ready, syncError, mustSetPassword, lab, noSalon, labWhatsapp])
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
 }

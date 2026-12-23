@@ -177,7 +177,7 @@ export function DocumentDesk({ target, onClose }: { target: DeskTarget; onClose:
       onClose={onClose}
       footer={
         mode.kind === 'list' ? (
-          <button type="button" className="btn primary" onClick={() => setMode({ kind: 'pick' })}>
+          <button type="button" className="btn primary" data-write="" onClick={() => setMode({ kind: 'pick' })}>
             Chamar modelo
           </button>
         ) : mode.kind === 'pick' ? (
@@ -190,7 +190,7 @@ export function DocumentDesk({ target, onClose }: { target: DeskTarget; onClose:
               Voltar
             </button>
             <span className="spacer" />
-            <button type="button" className="btn primary" onClick={() => save(mode)}>
+            <button type="button" className="btn primary" data-write="" onClick={() => save(mode)}>
               Guardar assinatura
             </button>
           </>
@@ -199,6 +199,7 @@ export function DocumentDesk({ target, onClose }: { target: DeskTarget; onClose:
             <button
               type="button"
               className="btn danger"
+              data-write=""
               onClick={() => {
                 if (!viewing) return
                 if (confirm('Excluir este documento assinado?')) {
@@ -214,7 +215,7 @@ export function DocumentDesk({ target, onClose }: { target: DeskTarget; onClose:
               Voltar
             </button>
             {viewing ? (
-              <button type="button" className="btn" onClick={() => revise(viewing)}>
+              <button type="button" className="btn" data-write="" onClick={() => revise(viewing)}>
                 Assinar de novo
               </button>
             ) : null}

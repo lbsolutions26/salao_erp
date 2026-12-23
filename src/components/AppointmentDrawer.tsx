@@ -24,6 +24,7 @@ export function AppointmentDrawer({ draft, onClose }: { draft: Draft; onClose: (
     deleteAppointment,
     removeWait,
     openCheckout,
+    readOnly,
   } = useStore()
 
   const appt = draft.mode === 'edit' ? appointments.find((item) => item.id === draft.id) : undefined
@@ -169,6 +170,7 @@ export function AppointmentDrawer({ draft, onClose }: { draft: Draft; onClose: (
             <button
               type="button"
               className="btn danger"
+              data-write=""
               onClick={() => {
                 if (confirm('Excluir este agendamento?')) {
                   deleteAppointment(draft.id)
@@ -188,6 +190,7 @@ export function AppointmentDrawer({ draft, onClose }: { draft: Draft; onClose: (
           <button
             type="button"
             className="btn primary"
+            data-write=""
             onClick={() => {
               if (persist()) onClose()
             }}
@@ -308,7 +311,7 @@ export function AppointmentDrawer({ draft, onClose }: { draft: Draft; onClose: (
         ) : null}
         <div className="status-row" role="group" aria-label="Status">
           {STATUS_ORDER.map((item) => (
-            <button type="button" key={item} className={status === item ? `pill on s-${item}` : `pill s-${item}`} onClick={() => setStatus(item)}>
+            <button type="button" key={item} className={status === item ? `pill on s-${item}` : `pill s-${item}`} disabled={readOnly} onClick={() => setStatus(item)}>
               {STATUS_LABEL[item]}
             </button>
           ))}
@@ -338,14 +341,14 @@ export function AppointmentDrawer({ draft, onClose }: { draft: Draft; onClose: (
                 Ver venda
               </button>
             ) : (
-              <button type="button" className="btn primary" onClick={charge}>
+              <button type="button" className="btn primary" data-write="" onClick={charge}>
                 Cobrar
               </button>
             )}
             <button type="button" className="btn" disabled={!wa} onClick={() => window.open(wa, '_blank', 'noopener')}>
               Confirmar no WhatsApp
             </button>
-            <button type="button" className="btn" onClick={openDoc}>
+            <button type="button" className="btn" data-write="" onClick={openDoc}>
               Chamar documento
             </button>
           </div>

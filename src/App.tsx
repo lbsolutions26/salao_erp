@@ -6,6 +6,8 @@ import { LogoMark } from './components/LogoMark'
 import { accessRoleLabel, initials } from './format'
 import { openClient } from './nav'
 import { StoreProvider, useStore } from './store'
+import { accessOf, bookingSlug, needsOwnerSetup } from './trial'
+import { TrialBanner } from './components/TrialBanner'
 import { Booking } from './views/Booking'
 import { Calendar } from './views/Calendar'
 import { Catalog } from './views/Catalog'
@@ -13,6 +15,9 @@ import { Clients } from './views/Clients'
 import { Documents } from './views/Documents'
 import { Login, SetPassword } from './views/Login'
 import { Marketing } from './views/Marketing'
+import { NoSalon } from './views/NoSalon'
+import { Onboarding } from './views/Onboarding'
+import { Pilot } from './views/Pilot'
 import { Reports } from './views/Reports'
 import { Sales } from './views/Sales'
 import { Settings } from './views/Settings'
@@ -42,18 +47,25 @@ function useHash() {
 
 function Root() {
   const hash = useHash()
-  const { session, business, clients, checkout, usingSupabase, ready, syncError, pendingInvite, acceptPending, mustSetPassword } = useStore()
+  const { session, business, clients, members, checkout, usingSupabase, ready, syncError, pendingInvite, acceptPending, mustSetPassword, readOnly, lab, noSalon, labWhatsapp } = useStore()
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [joining, setJoining] = useState(false)
   const [joinError, setJoinError] = useState('')
+  const publicSlug = bookingSlug(hash)
 
   useEffect(() => {
-    const page = NAV.find((item) => item.hash === hash)?.label
-    document.title = page ? `${page} · ${business.name}` : hash === '#agendar' ? `Agendar · ${business.name}` : business.name || 'studioevo.'
-  }, [hash, business.name])
+    if (publicSlug !== null) {
+      document.title = !usingSupabase && business.name ? `Agendar · ${business.name}` : 'Agendar · studioevo.'
+      return
+    }
+    const page = hash === '#piloto' ? 'Acompanhamento' : NAV.find((item) => item.hash === hash)?.label
+    document.title = page ? `${page} · ${business.name}` : business.name || 'studioevo.'
+  }, [hash, business.name, publicSlug, usingSupabase])
 
-  if (usingSupabase && !ready && hash !== '#agendar') {
+  if (publicSlug !== null) return <Booking slug={publicSlug} />
+
+  if (usingSupabase && !ready) {
     return (
       <main className="login">
         <div className="login-card">
@@ -64,13 +76,15 @@ function Root() {
     )
   }
   if (session && mustSetPassword) return <SetPassword />
-  if (hash === '#agendar') return <Booking />
   if (!session) return <Login />
+  if (noSalon) return hash === '#piloto' ? <Pilot /> : <NoSalon />
+  if (needsOwnerSetup({ usingSupabase, email: session.email, members, business }) && hash !== '#piloto') return <Onboarding />
 
   const q = query.trim().toLowerCase()
   const results = q.length < 2 ? [] : clients.filter((client) => client.name.toLowerCase().includes(q) || client.phone.includes(query.trim()) || client.email.toLowerCase().includes(q)).slice(0, 6)
-  const known = NAV.some((item) => item.hash === hash)
-  const title = NAV.find((item) => item.hash === hash)?.label ?? 'Agenda'
+  const known = NAV.some((item) => item.hash === hash) || hash === '#piloto'
+  const title = hash === '#piloto' ? 'Acompanhamento' : NAV.find((item) => item.hash === hash)?.label ?? 'Agenda'
+  const bookingHref = !usingSupabase ? '#agendar' : business.slug ? `#agendar/${business.slug}` : ''
 
   let page = <Calendar />
   if (hash === '#vendas') page = <Sales />
@@ -81,9 +95,10 @@ function Root() {
   else if (hash === '#equipe') page = <Team />
   else if (hash === '#relatorios') page = <Reports />
   else if (hash === '#ajustes') page = <Settings />
+  else if (hash === '#piloto') page = <Pilot />
 
   return (
-    <div className="shell">
+    <div className={readOnly ? 'shell is-readonly' : 'shell'}>
       <aside className="sidebar">
         <div className="brand">
           <LogoMark name={business.name} logo={business.logo} />
@@ -103,9 +118,11 @@ function Root() {
             )
           })}
         </nav>
-        <a className="side-link" href="#agendar">Página de agendamento</a>
+        {bookingHref ? <a className="side-link" href={bookingHref}>Página de agendamento</a> : <p className="side-link">O link público aparece depois do endereço do salão.</p>}
+        {lab ? <a className="side-link" href="#piloto">Acompanhamento</a> : null}
       </aside>
       <div className="main">
+        <TrialBanner access={accessOf(business, usingSupabase)} whatsapp={labWhatsapp} salonName={business.name} />
         {syncError ? <p className="warn">{syncError}</p> : null}
         {session && pendingInvite ? (
           <div className="invite-banner">

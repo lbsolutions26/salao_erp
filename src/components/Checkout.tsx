@@ -106,7 +106,7 @@ export function Checkout() {
             <button type="button" className="btn" onClick={closeCheckout}>
               Cancelar
             </button>
-            <button type="button" className="btn primary" onClick={charge}>
+            <button type="button" className="btn primary" data-write="" onClick={charge}>
               Receber {money(total)}
             </button>
           </>
@@ -151,15 +151,15 @@ export function Checkout() {
                   <small>{money(item.price)}</small>
                 </div>
                 <div className="qty">
-                  <button type="button" onClick={() => setItems((prev) => prev.map((entry, i) => (i === index ? { ...entry, qty: Math.max(1, entry.qty - 1) } : entry)))}>
+                  <button type="button" data-write="" onClick={() => setItems((prev) => prev.map((entry, i) => (i === index ? { ...entry, qty: Math.max(1, entry.qty - 1) } : entry)))}>
                     −
                   </button>
                   <span>{item.qty}</span>
-                  <button type="button" onClick={() => setItems((prev) => prev.map((entry, i) => (i === index ? { ...entry, qty: entry.qty + 1 } : entry)))}>
+                  <button type="button" data-write="" onClick={() => setItems((prev) => prev.map((entry, i) => (i === index ? { ...entry, qty: entry.qty + 1 } : entry)))}>
                     +
                   </button>
                 </div>
-                <button type="button" className="text-btn" onClick={() => setItems((prev) => prev.filter((_, i) => i !== index))}>
+                <button type="button" className="text-btn" data-write="" onClick={() => setItems((prev) => prev.filter((_, i) => i !== index))}>
                   tirar
                 </button>
               </div>
@@ -217,7 +217,7 @@ export function Checkout() {
             <input value={giftCode} onChange={(e) => { setGiftCode(e.target.value); setApplyGift(false) }} placeholder="Código" />
           </Field>
           {giftCode.trim() ? (
-            <button type="button" className="btn" onClick={() => setApplyGift(true)}>
+            <button type="button" className="btn" data-write="" onClick={() => setApplyGift(true)}>
               {card ? `Usar ${money(maxGift)}` : 'Vale não encontrado'}
             </button>
           ) : null}

@@ -49,7 +49,7 @@ function weekDates(date: string) {
 }
 
 export function Calendar() {
-  const { business, staff, services, staffPrices, appointments, sales, clients, crm, outreach, waitlist, updateAppointment, demo } = useStore()
+  const { business, staff, services, staffPrices, appointments, sales, clients, crm, outreach, waitlist, updateAppointment, demo, readOnly } = useStore()
   const [date, setDate] = useState(todayStr)
   const [mode, setMode] = useState<Mode>('day')
   const [staffFilter, setStaffFilter] = useState('all')
@@ -91,7 +91,7 @@ export function Calendar() {
       if (!id) return
       sessionStorage.removeItem('frexa.prefillClient')
       const person = staff.find((item) => item.bookable) ?? staff[0]
-      if (!person) return
+      if (!person || readOnly) return
       const now = new Date()
       let startMin = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15
       if (startMin < business.openMin) startMin = business.openMin
@@ -103,7 +103,7 @@ export function Calendar() {
     read()
     window.addEventListener('frexa-prefill', read)
     return () => window.removeEventListener('frexa-prefill', read)
-  }, [staff, business.openMin, business.closeMin])
+  }, [staff, business.openMin, business.closeMin, readOnly])
 
   useEffect(() => {
     function move(e: PointerEvent) {
@@ -222,7 +222,7 @@ export function Calendar() {
   const showNow = mode === 'day' && date === today && nowMinutes >= business.openMin && nowMinutes <= business.closeMin
 
   function onColClick(e: ReactMouseEvent<HTMLDivElement>, col: Col) {
-    if (suppress.current) return
+    if (readOnly || suppress.current) return
     if ((e.target as HTMLElement).closest('.appt')) return
     const rect = e.currentTarget.getBoundingClientRect()
     const y = e.clientY - rect.top
@@ -238,6 +238,10 @@ export function Calendar() {
   function onDown(e: ReactPointerEvent<HTMLDivElement>, appt: Appointment) {
     if (e.button !== 0) return
     e.stopPropagation()
+    if (readOnly) {
+      setDraft({ mode: 'edit', id: appt.id })
+      return
+    }
     const rect = e.currentTarget.getBoundingClientRect()
     const next: Ghost = {
       id: appt.id,
@@ -319,6 +323,7 @@ export function Calendar() {
           <button
             type="button"
             className="btn primary"
+            data-write=""
             onClick={() => {
               const person = staff.find((item) => item.bookable) ?? staff[0]
               if (!person) return

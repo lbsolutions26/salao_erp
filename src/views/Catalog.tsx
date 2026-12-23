@@ -50,7 +50,7 @@ export function Catalog() {
           <button type="button" className={tab === 'services' ? 'on' : ''} onClick={() => setTab('services')}>Serviços</button>
           <button type="button" className={tab === 'products' ? 'on' : ''} onClick={() => setTab('products')}>Produtos</button>
         </div>
-        <button type="button" className="btn primary" onClick={() => (tab === 'services' ? setServiceForm(emptyService) : setProductForm(emptyProduct))}>
+        <button type="button" className="btn primary" data-write="" onClick={() => (tab === 'services' ? setServiceForm(emptyService) : setProductForm(emptyProduct))}>
           Adicionar
         </button>
       </div>
@@ -95,6 +95,7 @@ export function Catalog() {
                 <button
                   type="button"
                   className="btn danger"
+                  data-write=""
                   onClick={() => {
                     if (appointments.some((appt) => appt.serviceId === serviceForm.id)) return
                     deleteService(serviceForm.id!)
@@ -105,7 +106,7 @@ export function Catalog() {
                   Excluir
                 </button>
               ) : <span />}
-              <button type="button" className="btn primary" onClick={saveService}>Salvar</button>
+              <button type="button" className="btn primary" data-write="" onClick={saveService}>Salvar</button>
             </>
           }
         >
@@ -132,8 +133,8 @@ export function Catalog() {
           onClose={() => setProductForm(null)}
           footer={
             <>
-              {productForm.id ? <button type="button" className="btn danger" onClick={() => { deleteProduct(productForm.id!); setProductForm(null) }}>Excluir</button> : <span />}
-              <button type="button" className="btn primary" onClick={saveProduct}>Salvar</button>
+              {productForm.id ? <button type="button" className="btn danger" data-write="" onClick={() => { deleteProduct(productForm.id!); setProductForm(null) }}>Excluir</button> : <span />}
+              <button type="button" className="btn primary" data-write="" onClick={saveProduct}>Salvar</button>
             </>
           }
         >

@@ -2,7 +2,25 @@ import { defaultCrm, defaultLoyalty } from './crm'
 import { addDays, BRAND_COLOR, parseMin, todayStr, ymd } from './format'
 import { commissionFor } from './money'
 import { defaultTemplates } from './templates'
-import type { Appointment, Client, PayMethod, Product, Sale, Service, Session, Staff, State, Status, WaitEntry } from './types'
+import type { Appointment, Business, Client, PayMethod, Product, Sale, Service, Session, Staff, State, Status, WaitEntry } from './types'
+
+function localBusiness(patch: Partial<Business> = {}): Business {
+  return {
+    name: 'Meu salão',
+    phone: '',
+    city: '',
+    openMin: 8 * 60,
+    closeMin: 20 * 60,
+    logo: '',
+    slug: '',
+    contactWhatsapp: '',
+    status: 'local',
+    trialStartedAt: null,
+    trialEndsAt: null,
+    paidUntil: null,
+    ...patch,
+  }
+}
 
 export const SERVICES: Service[] = [
   { id: 'srv_corte_f', name: 'Corte feminino', category: 'Cabelo', minutes: 60, price: 140, returnDays: 35 },
@@ -216,7 +234,7 @@ export function seedState(): State {
     version: 1,
     demo: true,
     session: null,
-    business: { name: 'Lume Studio', phone: '(11) 3120-4400', city: 'Pinheiros, São Paulo', openMin: 8 * 60, closeMin: 20 * 60, logo: '' },
+    business: localBusiness({ name: 'Lume Studio', phone: '(11) 3120-4400', city: 'Pinheiros, São Paulo' }),
     staff: STAFF.map((person) => ({ ...person })),
     services: SERVICES.map((service) => ({ ...service })),
     products: PRODUCTS.map((product) => ({ ...product })),
@@ -243,7 +261,7 @@ export function blankState(session: Session): State {
     version: 1,
     demo: false,
     session,
-    business: { name: 'Meu salão', phone: '', city: '', openMin: 8 * 60, closeMin: 20 * 60, logo: '' },
+    business: localBusiness(),
     staff: [
       {
         id: crypto.randomUUID(),
@@ -283,7 +301,7 @@ export function guestState(): State {
   return {
     ...blank,
     session: null,
-    business: { ...blank.business, name: 'Seu salão' },
+    business: { ...blank.business, name: 'Seu salão', status: 'local' },
     staff: [],
     services: [],
     products: [],

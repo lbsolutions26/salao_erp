@@ -5,13 +5,16 @@ import { accessRoleLabel, fmtMin } from '../format'
 import { loadLogoFile, type LogoSource } from '../logo'
 import { clearSupabaseConfig, saveSupabaseConfig } from '../supabase'
 import { useStore } from '../store'
+import { slugOk } from '../trial'
 
 export function Settings() {
-  const { business, session, setBusiness, setSessionName, restoreDemo, startBlank, logout, usingSupabase, supabaseUrl } = useStore()
+  const { business, session, setBusiness, setSessionName, restoreDemo, startBlank, logout, usingSupabase, supabaseUrl, readOnly } = useStore()
   const [name, setName] = useState(business.name)
   const [logo, setLogo] = useState(business.logo)
   const [phone, setPhone] = useState(business.phone)
   const [city, setCity] = useState(business.city)
+  const [whatsapp, setWhatsapp] = useState(business.contactWhatsapp)
+  const [slug, setSlug] = useState(business.slug)
   const [openMin, setOpenMin] = useState(business.openMin)
   const [closeMin, setCloseMin] = useState(business.closeMin)
   const [userName, setUserName] = useState(session?.name ?? '')
@@ -45,13 +48,33 @@ export function Settings() {
       setError('O fechamento precisa ser depois da abertura.')
       return
     }
+    const nextSlug = slug.trim().toLowerCase()
+    if (usingSupabase && nextSlug && !slugOk(nextSlug)) {
+      setError('O endereço público usa letras minúsculas, números e hífen, com pelo menos 3 caracteres.')
+      return
+    }
     setError('')
-    setBusiness({ name: name.trim() || 'Meu salão', phone: phone.trim(), city: city.trim(), openMin, closeMin, logo })
+    setBusiness({
+      name: name.trim() || 'Meu salão',
+      phone: phone.trim(),
+      city: city.trim(),
+      contactWhatsapp: whatsapp.trim(),
+      slug: nextSlug,
+      openMin,
+      closeMin,
+      logo,
+    })
     if (userName.trim()) setSessionName(userName.trim())
   }
 
+  const publicHash = !usingSupabase ? '#agendar' : business.slug ? `#agendar/${business.slug}` : ''
+
   async function copyLink() {
-    const link = `${location.origin}${location.pathname}#agendar`
+    if (!publicHash) {
+      setError('O link aparece depois que o endereço público do salão estiver definido.')
+      return
+    }
+    const link = `${location.origin}${location.pathname}${publicHash}`
     try {
       await navigator.clipboard.writeText(link)
       setCopied(true)
@@ -65,6 +88,7 @@ export function Settings() {
     <section className="page narrow">
       <h2>Salão</h2>
       <div className="stack">
+        <fieldset className="stack" disabled={readOnly}>
         <div className="logo-row">
           <LogoMark name={name} logo={logo} className="logo-preview" />
           <div className="stack">
@@ -76,8 +100,8 @@ export function Settings() {
               onChange={(e) => void pickLogo(e.target.files?.[0])}
             />
             <div className="row">
-              <button type="button" className="btn" onClick={() => fileRef.current?.click()}>Escolher logo</button>
-              {logo ? <button type="button" className="btn" onClick={clearLogo}>Remover</button> : null}
+              <button type="button" className="btn" data-write="" onClick={() => fileRef.current?.click()}>Escolher logo</button>
+              {logo ? <button type="button" className="btn" data-write="" onClick={clearLogo}>Remover</button> : null}
             </div>
             <p className="muted">Substitui a letra ao lado do nome. Depois de escolher, você enquadra a imagem no quadrado.</p>
           </div>
@@ -87,6 +111,11 @@ export function Settings() {
           <label className="field"><span>Telefone</span><input value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
           <label className="field"><span>Cidade</span><input value={city} onChange={(e) => setCity(e.target.value)} /></label>
         </div>
+        <div className="split">
+          <label className="field"><span>WhatsApp de contato</span><input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="(11) 90000-0000" /></label>
+          <label className="field"><span>Endereço público</span><input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} placeholder="nome-do-salao" /></label>
+        </div>
+        {publicHash ? <p className="muted">Link deste salão: {location.origin}{location.pathname}{publicHash}</p> : <p className="muted">O link aparece depois que o endereço público do salão estiver definido.</p>}
         <div className="split">
           <label className="field">
             <span>Abre</span>
@@ -103,11 +132,12 @@ export function Settings() {
         </div>
         <label className="field"><span>Seu nome</span><input value={userName} onChange={(e) => setUserName(e.target.value)} /></label>
         <p className="muted">Login: {session?.email}</p>
+        </fieldset>
         {error ? <p className="warn">{error}</p> : null}
         <div className="row">
-          <button type="button" className="btn primary" onClick={save}>Salvar</button>
-          <button type="button" className="btn" onClick={copyLink}>{copied ? 'Link copiado' : 'Copiar link de agendamento'}</button>
-          <a className="btn" href="#agendar">Abrir página pública</a>
+          <button type="button" className="btn primary" data-write="" onClick={save}>Salvar</button>
+          <button type="button" className="btn" onClick={() => void copyLink()}>{copied ? 'Link copiado' : 'Copiar link de agendamento'}</button>
+          {publicHash ? <a className="btn" href={publicHash}>Abrir página pública</a> : null}
         </div>
       </div>
       {adjust ? (
@@ -172,8 +202,8 @@ export function Settings() {
           : 'Agenda, clientes e vendas ficam salvos só neste computador até você conectar o Supabase. Na primeira conexão, o que está aqui sobe para o banco se o salão de lá ainda estiver vazio.'}
       </p>
       <div className="row">
-        <button type="button" className="btn" onClick={() => { if (confirm('Voltar para a demonstração do Lume Studio? O que você alterou neste navegador será substituído.')) restoreDemo() }}>Restaurar demonstração</button>
-        <button type="button" className="btn danger" onClick={() => { if (confirm('Apagar clientes, agenda e vendas e começar com o salão vazio?')) startBlank() }}>Começar do zero</button>
+        <button type="button" className="btn" data-write="" onClick={() => { if (confirm('Voltar para a demonstração do Lume Studio? O que você alterou neste navegador será substituído.')) restoreDemo() }}>Restaurar demonstração</button>
+        <button type="button" className="btn danger" data-write="" onClick={() => { if (confirm('Apagar clientes, agenda e vendas e começar com o salão vazio?')) startBlank() }}>Começar do zero</button>
         <button type="button" className="btn" onClick={() => { logout(); location.hash = '#agenda' }}>Sair</button>
       </div>
     </section>
@@ -222,6 +252,7 @@ function AccessPanel() {
               <button
                 type="button"
                 className="btn"
+                data-write=""
                 disabled={busy}
                 onClick={() => {
                   if (!confirm(`Remover o acesso de ${person.email}?`)) return
@@ -247,6 +278,7 @@ function AccessPanel() {
               <button
                 type="button"
                 className="btn"
+                data-write=""
                 disabled={busy}
                 onClick={() => {
                   setBusy(true)
@@ -280,7 +312,7 @@ function AccessPanel() {
           <p className="muted">O studioevo. não envia e-mail de convite. A pessoa entra neste mesmo site com esse e-mail. Se a conta for nova, ela cai neste salão em vez de criar outro.</p>
           {error ? <p className="warn">{error}</p> : null}
           <div className="row">
-            <button type="button" className="btn primary" disabled={busy} onClick={() => void invite()}>Convidar</button>
+            <button type="button" className="btn primary" data-write="" disabled={busy} onClick={() => void invite()}>Convidar</button>
           </div>
         </>
       ) : (

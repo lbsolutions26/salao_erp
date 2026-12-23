@@ -104,7 +104,7 @@ export function MediaGallery({ ownerKind, ownerId }: { ownerKind: MediaOwner; ow
           hidden
           onChange={(event) => void addFiles(event.target.files)}
         />
-        <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+        <button type="button" className="btn" data-write="" disabled={busy} onClick={() => fileRef.current?.click()}>
           {busy ? 'Guardando…' : 'Adicionar foto ou vídeo'}
         </button>
       </div>
@@ -119,6 +119,7 @@ export function MediaGallery({ ownerKind, ownerId }: { ownerKind: MediaOwner; ow
             <button
               type="button"
               className="text-btn"
+              data-write=""
               onClick={() => {
                 if (!confirm('Remover este arquivo?')) return
                 void removeMedia(item.id).then((message) => setError(message ?? ''))

@@ -1,4 +1,5 @@
 import { addDays, parseMin, ymd } from '../src/format.ts'
+import { FIRST_BATCH, FOUNDER_PRICE_CENTS, accessOf, bookingSlug, formatCents, isFirstBatchSalon, needsOwnerSetup, planForSalon, slugOk, slugify, trialBannerText, trialDaysLeft } from '../src/trial.ts'
 import { clampPan, logoBox, logoClearsRadius, logoFitZoom, LOGO_SLOT_RADIUS } from '../src/logo.ts'
 import { availableSlots, clashes, layoutLanes, overlaps } from '../src/logic.ts'
 import { commissionFor, priceFor } from '../src/money.ts'
@@ -113,5 +114,32 @@ const squareZoom = logoFitZoom({ width: 500, height: 500 })
 assert(logoClearsRadius({ width: 500, height: 500 }, squareZoom, LOGO_SLOT_RADIUS), 'logo quadrado também cabe na curva')
 const strip = { width: 900, height: 180 }
 assert(logoFitZoom(strip) === 1 && logoClearsRadius(strip, 1, LOGO_SLOT_RADIUS), 'logo bem largo já cabe inteiro')
+
+assert(slugify('Estúdio ILLUMINA') === 'estudio-illumina', 'slug do estúdio')
+assert(slugOk('estudio-illumina') && !slugOk('A') && !slugOk('-salao') && !slugOk('Salao'), 'formato do endereço')
+assert(trialDaysLeft('2027-01-22T15:00:00.000Z', new Date('2026-12-23T15:00:00.000Z')) === 30, '30 dias de teste')
+assert(trialBannerText(5) === 'Teste grátis: faltam 5 dias', 'faixa de 5 dias')
+assert(trialBannerText(1) === 'Teste grátis: falta 1 dia', 'faixa de 1 dia')
+assert(trialBannerText(0) === 'Teste grátis: termina hoje', 'faixa de hoje')
+const futureTrial = accessOf({ status: 'trial', trialEndsAt: '2099-01-01T00:00:00.000Z', paidUntil: null }, true, Date.parse('2026-12-23T12:00:00.000Z'))
+assert(futureTrial.canWrite && futureTrial.status === 'trial' && futureTrial.daysLeft !== null && futureTrial.daysLeft > 7, 'teste aberto escreve')
+const pastTrial = accessOf({ status: 'trial', trialEndsAt: '2020-01-01T00:00:00.000Z', paidUntil: null }, true, Date.parse('2026-12-23T12:00:00.000Z'))
+assert(!pastTrial.canWrite && pastTrial.status === 'expired', 'teste vencido não escreve')
+const paid = accessOf({ status: 'active', trialEndsAt: null, paidUntil: null }, true)
+assert(paid.canWrite && paid.status === 'active', 'ativo sem prazo escreve')
+const lapsed = accessOf({ status: 'active', trialEndsAt: null, paidUntil: '2020-01-01T00:00:00.000Z' }, true, Date.parse('2026-12-23T12:00:00.000Z'))
+assert(!lapsed.canWrite && lapsed.status === 'expired', 'plano vencido não escreve')
+assert(bookingSlug('#agendar') === '' && bookingSlug('#agendar/Estudio') === 'estudio' && bookingSlug('#agenda') === null, 'rota pública')
+for (const name of FIRST_BATCH) {
+  const plan = planForSalon([name])
+  assert(isFirstBatchSalon(name) && plan.founder && plan.cents === FOUNDER_PRICE_CENTS, `fundador ${name}`)
+}
+assert(planForSalon(['estudio illumina']).cents === FOUNDER_PRICE_CENTS, 'fundador sem acento')
+assert(!isFirstBatchSalon('Outro Salão') && !isFirstBatchSalon(''), 'fora do lote')
+const common = planForSalon(['Outro Salão'])
+assert(!common.founder && common.cents === 5900 && common.label === 'Mensal R$ 59', 'plano comum')
+assert(formatCents(4900) === 'R$ 49,00' && formatCents(9900) === 'R$ 99,00' && formatCents(14900) === 'R$ 149,00' && formatCents(null) === '—', 'preço formatado')
+assert(needsOwnerSetup({ usingSupabase: true, email: 'a@salao.com', members: [{ email: 'a@salao.com', role: 'owner' }], business: { status: 'trial', slug: '', name: 'Meu salão' } }), 'dono novo completa o salão')
+assert(!needsOwnerSetup({ usingSupabase: true, email: 'b@salao.com', members: [{ email: 'b@salao.com', role: 'employee' }], business: { status: 'trial', slug: '', name: 'Meu salão' } }), 'equipe não passa pelo cadastro do dono')
 
 console.log('ok')

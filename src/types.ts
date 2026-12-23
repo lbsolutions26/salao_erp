@@ -193,6 +193,8 @@ export type GiftCard = {
   createdAt: string
 }
 
+export type SalonStatus = 'trial' | 'active' | 'expired' | 'cancelled' | 'local'
+
 export type Business = {
   name: string
   phone: string
@@ -200,6 +202,12 @@ export type Business = {
   openMin: number
   closeMin: number
   logo: string
+  slug: string
+  contactWhatsapp: string
+  status: SalonStatus
+  trialStartedAt: string | null
+  trialEndsAt: string | null
+  paidUntil: string | null
 }
 
 export type AccessRole = 'owner' | 'partner' | 'employee'

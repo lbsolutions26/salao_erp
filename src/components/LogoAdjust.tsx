@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from './Icon'
+import { useStore } from '../store'
 import { clampPan, exportFramedLogo, LOGO_SIZE, LOGO_ZOOM_MIN, logoFitZoom, logoZoomMax, paintLogo, type LogoPlacement, type LogoSource } from '../logo'
 
 export function LogoAdjust({
@@ -12,6 +13,7 @@ export function LogoAdjust({
   onCancel: () => void
   onConfirm: (logo: string) => void
 }) {
+  const { readOnly } = useStore()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; panX: number; panY: number; zoom: number } | null>(null)
@@ -128,7 +130,7 @@ export function LogoAdjust({
         </label>
         {error ? <p className="warn">{error}</p> : null}
         <div className="row">
-          <button type="button" className="btn primary" onClick={confirm}>Salvar logo</button>
+          {readOnly ? null : <button type="button" className="btn primary" onClick={confirm}>Salvar logo</button>}
           <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
         </div>
       </div>

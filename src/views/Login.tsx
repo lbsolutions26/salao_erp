@@ -24,6 +24,7 @@ export function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
+  const [code, setCode] = useState('')
   const [error, setError] = useState(authLinkMessage)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -67,7 +68,7 @@ export function Login() {
       return
     }
     if (mode === 'create') {
-      const result = await signUpWithPassword(next, password)
+      const result = await signUpWithPassword(next, password, code)
       setBusy(false)
       if (result.error) {
         setError(result.error)
@@ -118,6 +119,12 @@ export function Login() {
             <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
           </label>
         ) : null}
+        {usingSupabase && mode === 'create' ? (
+          <label className="field">
+            <span>Código de convite do teste</span>
+            <input value={code} autoComplete="off" placeholder="XXXX-XXXX" onChange={(e) => setCode(e.target.value)} />
+          </label>
+        ) : null}
         {notice ? <p className="code-hint">{notice}</p> : null}
         {error ? <p className="warn">{error}</p> : null}
         <button type="submit" className="btn primary wide" disabled={busy}>{busy ? pending : action}</button>
@@ -135,6 +142,9 @@ export function Login() {
         ) : null}
         {usingSupabase && mode === 'enter' ? (
           <p className="quiet">Se você entrava só com o link do e-mail, use Esqueci a senha uma vez para criar a senha.</p>
+        ) : null}
+        {usingSupabase && mode === 'create' ? (
+          <p className="quiet">Se você foi convidado para a equipe, deixe o código em branco e use o e-mail do convite.</p>
         ) : null}
         <a className="quiet" href="#agendar">Agendar como cliente</a>
       </form>

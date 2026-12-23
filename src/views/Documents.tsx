@@ -64,7 +64,7 @@ export function Documents() {
       </p>
       <div className="page-head">
         <h2>Modelos</h2>
-        <button type="button" className="btn primary" onClick={() => setEditor(blankEditor())}>
+        <button type="button" className="btn primary" data-write="" onClick={() => setEditor(blankEditor())}>
           Novo modelo
         </button>
       </div>
@@ -119,6 +119,7 @@ export function Documents() {
                 <button
                   type="button"
                   className="btn danger"
+                  data-write=""
                   onClick={() => {
                     if (confirm('Excluir este modelo? Os documentos já assinados continuam na ficha do cliente.')) {
                       deleteTemplate(editor.id!)
@@ -135,7 +136,7 @@ export function Documents() {
               <button type="button" className="btn" onClick={() => setEditor(null)}>
                 Cancelar
               </button>
-              <button type="button" className="btn primary" onClick={save} disabled={!editor.name.trim()}>
+              <button type="button" className="btn primary" data-write="" onClick={save} disabled={!editor.name.trim()}>
                 Salvar modelo
               </button>
             </>
@@ -161,6 +162,7 @@ export function Documents() {
               <button
                 type="button"
                 className="btn"
+                data-write=""
                 onClick={() => setEditor({ ...editor, fields: [...editor.fields, { id: freshId(), label: '', kind: 'short' }] })}
               >
                 Adicionar campo
@@ -203,6 +205,7 @@ export function Documents() {
                 <button
                   type="button"
                   className="text-btn"
+                  data-write=""
                   onClick={() => setEditor({ ...editor, fields: editor.fields.filter((item) => item.id !== field.id) })}
                 >
                   Tirar

@@ -100,10 +100,10 @@ export function Waitlist({
                 </div>
                 {entry.note ? <p>{entry.note}</p> : null}
                 <div className="row">
-                  <button type="button" className="btn primary" onClick={() => book(entry.id)}>
+                  <button type="button" className="btn primary" data-write="" onClick={() => book(entry.id)}>
                     Encaixar
                   </button>
-                  <button type="button" className="btn" onClick={() => removeWait(entry.id)}>
+                  <button type="button" className="btn" data-write="" onClick={() => removeWait(entry.id)}>
                     Tirar da fila
                   </button>
                 </div>
@@ -160,7 +160,7 @@ export function Waitlist({
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Manhã, encaixe, preferência" />
         </Field>
         {error ? <p className="warn">{error}</p> : null}
-        <button type="button" className="btn primary" onClick={add}>
+        <button type="button" className="btn primary" data-write="" onClick={add}>
           Colocar na fila
         </button>
         <p className="hint">Encaixar abre o agendamento. A pessoa sai da fila quando o horário é salvo. Cancelar um horário não chama o próximo sozinho.</p>

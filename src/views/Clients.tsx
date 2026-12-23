@@ -21,7 +21,7 @@ function VisitPhotos({ appointmentId }: { appointmentId: string }) {
 }
 
 export function Clients() {
-  const { clients, appointments, sales, services, staff, documents, addClient, updateClient, deleteClient, openCheckout, addCredit } = useStore()
+  const { clients, appointments, sales, services, staff, documents, addClient, updateClient, deleteClient, openCheckout, addCredit, readOnly } = useStore()
   const [query, setQuery] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -76,9 +76,10 @@ export function Clients() {
             <button type="button" className="btn" onClick={() => setDocsOpen(true)}>
               Documentos{signedCount ? ` (${signedCount})` : ''}
             </button>
-            <button type="button" className="btn" onClick={() => prefillClient(selected.id)}>Novo agendamento</button>
+            <button type="button" className="btn" data-write="" onClick={() => prefillClient(selected.id)}>Novo agendamento</button>
             <button
               type="button"
+              data-write=""
               className="btn primary"
               onClick={() =>
                 openCheckout({
@@ -102,7 +103,7 @@ export function Clients() {
           <div className="stat"><b>{info.missed}</b><span>faltas</span></div>
           <div className="stat"><b>{info.last ? dayLabel(info.last) : '—'}</b><span>última visita</span></div>
         </div>
-        <div className="profile-grid">
+        <fieldset className="profile-grid" disabled={readOnly}>
           <label className="field">
             <span>Anotações</span>
             <textarea rows={5} defaultValue={selected.notes} key={`${selected.id}-notes`} onBlur={(e) => updateClient(selected.id, { notes: e.target.value })} />
@@ -141,7 +142,7 @@ export function Clients() {
               />
             </label>
           </div>
-        </div>
+        </fieldset>
         <h3>Fotos e vídeos</h3>
         <p className="muted">Referências do cliente. Os arquivos do atendimento ficam em cada visita.</p>
         <MediaGallery ownerKind="client" ownerId={selected.id} />
@@ -162,6 +163,7 @@ export function Clients() {
           <button
             type="button"
             className="btn"
+            data-write=""
             onClick={() => {
               const person = staff[0]
               if (!person) return
@@ -216,6 +218,7 @@ export function Clients() {
         <button
           type="button"
           className="btn danger"
+          data-write=""
           onClick={() => {
             if (confirm('Remover a ficha deste cliente? Os horários antigos continuam na agenda.')) {
               deleteClient(selected.id)
@@ -233,7 +236,7 @@ export function Clients() {
     <section className="page">
       <div className="page-head">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar por nome, telefone ou e-mail" />
-        <button type="button" className="btn primary" onClick={() => { setForm({ name: '', phone: '', email: '', notes: '', birthday: '', allergies: '' }); setCreating(true) }}>Novo cliente</button>
+        <button type="button" className="btn primary" data-write="" onClick={() => { setForm({ name: '', phone: '', email: '', notes: '', birthday: '', allergies: '' }); setCreating(true) }}>Novo cliente</button>
       </div>
       <div className="table" style={{ ['--cols' as string]: '1.4fr 1fr 1.2fr .7fr .8fr' }}>
         <div className="tr head"><span>Cliente</span><span>Telefone</span><span>E-mail</span><span>Visitas</span><span>Gasto</span></div>
@@ -259,6 +262,7 @@ export function Clients() {
             <button
               type="button"
               className="btn primary"
+              data-write=""
               onClick={() => {
                 if (!form.name.trim()) return
                 const created = addClient({ name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim(), notes: form.notes.trim(), birthday: form.birthday, allergies: form.allergies.trim(), points: 0, credit: 0 })

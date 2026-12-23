@@ -4,7 +4,7 @@ import { useStore } from '../store'
 import type { CrmSettings } from '../types'
 
 export function Marketing() {
-  const { clients, services, appointments, business, crm, outreach, loyalty, setCrm, setLoyalty, markReached } = useStore()
+  const { clients, services, appointments, business, crm, outreach, loyalty, setCrm, setLoyalty, markReached, readOnly } = useStore()
   const notices = dueNotices({
     today: todayStr(),
     company: business.name,
@@ -51,7 +51,7 @@ export function Marketing() {
                       e.preventDefault()
                       return
                     }
-                    markReached({ clientId: notice.clientId, kind: notice.kind, ref: notice.ref })
+                    if (!readOnly) markReached({ clientId: notice.clientId, kind: notice.kind, ref: notice.ref })
                   }}
                 >
                   WhatsApp
@@ -65,7 +65,7 @@ export function Marketing() {
                       e.preventDefault()
                       return
                     }
-                    markReached({ clientId: notice.clientId, kind: notice.kind, ref: notice.ref })
+                    if (!readOnly) markReached({ clientId: notice.clientId, kind: notice.kind, ref: notice.ref })
                   }}
                 >
                   E-mail
@@ -73,6 +73,7 @@ export function Marketing() {
                 <button
                   type="button"
                   className="btn"
+                  data-write=""
                   onClick={() => markReached({ clientId: notice.clientId, kind: notice.kind, ref: notice.ref })}
                 >
                   Já avisei
@@ -84,7 +85,7 @@ export function Marketing() {
       </div>
 
       <h2>Regras</h2>
-      <div className="stack panel">
+      <fieldset className="stack panel" disabled={readOnly}>
         <label className="check">
           <input
             type="checkbox"
@@ -162,7 +163,7 @@ export function Marketing() {
         </div>
         <p className="hint">A gorjeta não gera ponto. O desconto, inclusive o dos pontos, sai da conta antes de somar os pontos novos.</p>
         <p className="hint">Você pode usar {'{{cliente}}'}, {'{{empresa}}'}, {'{{servico}}'}, {'{{data}}'} e {'{{hora}}'}.</p>
-      </div>
+      </fieldset>
     </section>
   )
 }
