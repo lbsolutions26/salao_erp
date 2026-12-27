@@ -324,13 +324,14 @@ async function main() {
   fail(insertedSales.error, 'vendas')
 
   const anon = createClient(url, anonKey, { auth: { autoRefreshToken: false, persistSession: false } })
-  const login = await anon.auth.signInWithPassword({ email: DEMO_EMAIL, password: DEMO_PASSWORD })
-  if (login.error) throw new Error(`Login: ${login.error.message}`)
-  const own = await anon.from('businesses').select('name, phone, open_min, close_min').eq('id', businessId).maybeSingle()
+  const login = await anon.rpc('app_login', { p_email: DEMO_EMAIL, p_password: DEMO_PASSWORD })
+  if (login.error || !login.data?.token) throw new Error(`Login: ${login.error?.message ?? 'sem sessão'}`)
+  const own = await anon.rpc('app_select', { p_token: login.data.token, p_table: 'businesses' })
   fail(own.error, 'leitura da demo')
-  if (own.data?.name !== DEMO_NAME || own.data.phone !== DEMO_WHATSAPP) throw new Error('O salão demo não ficou com nome e WhatsApp esperados')
-  if (own.data.open_min !== OPEN_MIN || own.data.close_min !== CLOSE_MIN) throw new Error('O horário do salão demo não ficou 9h às 19h')
-  await anon.auth.signOut()
+  const salonRow = own.data as { name?: string; phone?: string; open_min?: number; close_min?: number } | null
+  if (salonRow?.name !== DEMO_NAME || salonRow.phone !== DEMO_WHATSAPP) throw new Error('O salão demo não ficou com nome e WhatsApp esperados')
+  if (salonRow.open_min !== OPEN_MIN || salonRow.close_min !== CLOSE_MIN) throw new Error('O horário do salão demo não ficou 9h às 19h')
+  await anon.rpc('app_logout', { p_token: login.data.token })
 
   const salon = await anon.rpc('public_salon', { p_slug: DEMO_SLUG })
   const publicPage = salon.error ? `indisponível: ${salon.error.message}` : 'ok'

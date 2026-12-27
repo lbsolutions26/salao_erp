@@ -25,11 +25,37 @@ export function clearSupabaseConfig() {
   localStorage.removeItem(KEY)
 }
 
+const TOKEN_KEY = 'frexa.app.token'
+
+export function readAppToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY)?.trim() || ''
+  } catch {
+    return ''
+  }
+}
+
+export function writeAppToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    /* o navegador pode bloquear o armazenamento */
+  }
+  client = null
+}
+
 let client: SupabaseClient | null = null
 
 export function getSupabase() {
   const cfg = supabaseConfig()
   if (!cfg) return null
-  if (!client) client = createClient(cfg.url, cfg.anonKey)
+  if (!client) {
+    const token = readAppToken()
+    client = createClient(cfg.url, cfg.anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { headers: token ? { 'x-app-session': token } : {} },
+    })
+  }
   return client
 }

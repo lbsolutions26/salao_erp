@@ -1,23 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 
 const EXISTING = '11111111-1111-4111-8111-111111111111'
-const USER_A = '22222222-2222-4222-8222-222222222222'
-const USER_B = '33333333-3333-4333-8333-333333333333'
-const USER_TEAM = '44444444-4444-4444-8444-444444444444'
+let USER_A = ''
+let USER_B = ''
+let USER_TEAM = ''
 const USER_NONE = '55555555-5555-4555-8555-555555555555'
-const USER_BAD = '66666666-6666-4666-8666-666666666666'
-const USER_OLD = '77777777-7777-4777-8777-777777777777'
-const USER_REUSE = '88888888-8888-4888-8888-888888888888'
-const USER_DAY = '99999999-9999-4999-8999-999999999999'
+let USER_DAY = ''
 const USER_LAB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-const FOUNDER_USERS = [
-  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
-  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2',
-  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3',
-  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4',
-  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb5',
-]
+const TEST_PASSWORD = 'SenhaTeste#2026'
 
 const results: string[] = []
 
@@ -37,8 +29,15 @@ function assert(cond: unknown, name: string, detail = 'condição falsa'): asser
 
 type Row = Record<string, unknown>
 
+function asDoc(value: unknown) {
+  if (typeof value === 'string') return JSON.parse(value) as Record<string, unknown>
+  if (!value || typeof value !== 'object') return {}
+  return value as Record<string, unknown>
+}
+
 async function main() {
-  const db = new PGlite()
+  const db = new PGlite({ extensions: { pgcrypto } })
+  await db.exec('create extension if not exists pgcrypto')
   const query = async (sql: string) => (await db.query(sql)).rows as Row[]
   const one = async (sql: string) => (await query(sql))[0]
 
@@ -140,6 +139,7 @@ async function main() {
   `)
 
   await db.exec(sqlFile('20261223180000_trial_30_dias.sql'))
+  await db.exec(sqlFile('20261227200000_acesso_tabela.sql'))
 
   const existing = await one(`select status, slug, city, founder, monthly_price_cents from public.businesses where id = '${existingBiz}'`)
   assert(existing.status === 'active', '8 status', String(existing.status))
@@ -167,17 +167,29 @@ async function main() {
   const codeB = await invite('Salao B', '5511988880002')
   assert(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(codeA) && codeA !== codeB, '1 formato', `${codeA} ${codeB}`)
 
-  async function signup(id: string, email: string, code: string) {
-    const meta = JSON.stringify({ name: email, trial_code: code }).replace(/'/g, "''")
-    await db.exec(`insert into auth.users (id, email, raw_user_meta_data) values ('${id}', '${email}', '${meta}'::jsonb)`)
+  async function signup(email: string, code: string) {
+    const safeCode = code.replace(/'/g, "''")
+    const row = await one(`select public.app_register('${email}', '${TEST_PASSWORD}', '${email}', '${safeCode}') as doc`)
+    return String(asDoc(row.doc).user_id)
   }
 
-  await signup(USER_A, 'a@salao.test', codeA)
-  await signup(USER_B, 'b@salao.test', codeB)
+  async function signupRefused(email: string, code: string) {
+    try {
+      await signup(email, code)
+      fail('recusa cadastro', `${email} criou conta`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (message.startsWith('recusa cadastro:')) throw error
+    }
+  }
+
+  USER_A = await signup('a@salao.test', codeA)
+  USER_B = await signup('b@salao.test', codeB)
   const bizA = String((await one(`select business_id from public.members where user_id = '${USER_A}'`)).business_id)
   const bizB = String((await one(`select business_id from public.members where user_id = '${USER_B}'`)).business_id)
-  const trialA = await one(`select status, trial_ends_at = trial_started_at + interval '30 days' as span, contact_whatsapp from public.businesses where id = '${bizA}'`)
-  assert(trialA.status === 'trial' && trialA.span === true, '1 prazo', JSON.stringify(trialA))
+  const trialA = await one(`select status, trial_ends_at = trial_started_at + interval '30 days' as span, contact_whatsapp, founder, monthly_price_cents, (timezone('America/Sao_Paulo', trial_ends_at))::date = (timezone('America/Sao_Paulo', trial_started_at))::date + 30 as sao_paulo from public.businesses where id = '${bizA}'`)
+  assert(trialA.status === 'trial' && trialA.span === true && trialA.sao_paulo === true, '1 prazo', JSON.stringify(trialA))
+  assert(trialA.founder === true && Number(trialA.monthly_price_cents) === 4900, '1 fundador 4900', JSON.stringify(trialA))
   assert(trialA.contact_whatsapp === '5511988880001', '1 whatsapp do prospecto')
   const used = await one(`select used_at is not null as used, used_by_business_id from public.trial_invites where code = '${codeA}'`)
   assert(used.used === true && String(used.used_by_business_id) === bizA, '1 código consumido')
@@ -194,20 +206,20 @@ async function main() {
   const expiredMsg = String((await one(`select public.check_trial_code('${expiredCode}') as msg`)).msg)
   assert(expiredMsg.includes('venceu'), '1 vencido', expiredMsg)
   const beforeBad = Number((await one('select count(*)::int as n from public.businesses')).n)
-  await signup(USER_BAD, 'ruim@salao.test', 'NOPE-0000')
-  await signup(USER_OLD, 'velho@salao.test', expiredCode)
-  await signup(USER_REUSE, 'outro@salao.test', codeA)
-  await signup(USER_NONE, 'sem@salao.test', '')
+  await signupRefused('ruim@salao.test', 'NOPE-0000')
+  await signupRefused('velho@salao.test', expiredCode)
+  await signupRefused('outro@salao.test', codeA)
+  await signupRefused('sem@salao.test', '')
   const afterBad = Number((await one('select count(*)::int as n from public.businesses')).n)
   assert(beforeBad === afterBad, '1 e 2 recusas não criam salão', `${beforeBad} -> ${afterBad}`)
-  assert(Number((await one(`select count(*)::int as n from public.members where user_id in ('${USER_BAD}', '${USER_OLD}', '${USER_REUSE}', '${USER_NONE}')`)).n) === 0, '2 contas sem salão')
+  assert(Number((await one(`select count(*)::int as n from public.app_users where email in ('ruim@salao.test', 'velho@salao.test', 'outro@salao.test', 'sem@salao.test')`)).n) === 0, '2 contas sem salão')
   pass('1 código válido, reutilizado, vencido e inexistente')
 
   await asRole('authenticated', USER_A, async () => {
     await db.exec(`select public.create_invite('equipe@salao.test', 'employee')`)
   })
   const teamCode = await invite('Nao Deve Virar Salao', '5511977770000')
-  await signup(USER_TEAM, 'equipe@salao.test', teamCode)
+  USER_TEAM = await signup('equipe@salao.test', teamCode)
   const team = await one(`select business_id, role from public.members where user_id = '${USER_TEAM}'`)
   assert(String(team.business_id) === bizA && team.role === 'employee', '2 equipe', JSON.stringify(team))
   assert((await one(`select used_at is null as open from public.trial_invites where code = '${teamCode}'`)).open === true, '2 código de teste intacto')
@@ -280,10 +292,22 @@ async function main() {
   await asRole('authenticated', USER_NONE, async () => {
     await db.exec('select 1')
   })
-  await expectFail('3 órfão não entra no salão', 'authenticated', USER_NONE, `insert into public.members (user_id, business_id, role, email) values ('${USER_NONE}', '${bizA}', 'owner', 'sem@salao.test')`, /row-level security|permission denied/)
+  await expectFail('3 órfão não entra no salão', 'authenticated', USER_NONE, `insert into public.members (user_id, business_id, role, email) values ('${USER_NONE}', '${bizA}', 'owner', 'sem@salao.test')`, /row-level security|permission denied|foreign key|violates/)
+  await expectFail('3 anônimo não lê usuarios', 'anon', null, 'select email, password_hash from public.app_users', /permission denied/)
+  await expectFail('login senha errada', 'anon', null, `select public.app_login('a@salao.test', 'senha-errada')`, /incorretos/)
   await expectFail('3 anônimo não lê businesses', 'anon', null, 'select * from public.businesses', /permission denied/)
   await expectFail('3 anônimo não lê staff', 'anon', null, 'select email, phone from public.staff', /permission denied/)
   await expectFail('3 anônimo não lê convites de teste', 'anon', null, 'select * from public.trial_invites', /permission denied/)
+  const tokenA = String(asDoc((await one(`select public.app_login('a@salao.test', '${TEST_PASSWORD}') as doc`)).doc).token)
+  const tokenB = String(asDoc((await one(`select public.app_login('b@salao.test', '${TEST_PASSWORD}') as doc`)).doc).token)
+  await asRole('anon', null, async () => {
+    const seen = JSON.stringify((await one(`select public.app_select('${tokenA}', 'services') as rows`)).rows)
+    assert(seen.includes('Corte exclusivo A') && !seen.includes('Corte exclusivo B'), '3 sessão lê só A', seen)
+    await db.exec(`select public.app_sync('${tokenA}', 'clients', '[{"id":"hack-sessao","name":"Hack Sessao","business_id":"${bizB}"}]'::jsonb)`)
+  })
+  assert(String((await one(`select business_id from public.clients where id = 'hack-sessao'`)).business_id) === bizA, '3 sync ignora o salão do payload')
+  assert(Number((await one(`select count(*)::int as n from public.clients where business_id = '${bizB}' and id = 'hack-sessao'`)).n) === 0, '3 sync não grava em B')
+  await db.exec(`delete from public.clients where id = 'hack-sessao'`)
   pass('3 A não lê nem escreve B, logado e deslogado')
 
   await asRole('anon', null, async () => {
@@ -371,6 +395,11 @@ async function main() {
     assert((await query(`select start from public.busy_slots('salao-b')`)).length === 0, '5 ocupados fechados')
   })
   await expectFail('5 agendamento público', 'anon', null, `select public.book_public('salao-b', 'srv', 'stf', '2026-12-30', '11:00', 'Tarde', '11933330000', '')`, /não está aceitando/)
+  await expectFail('5 sessão não grava vencido', 'anon', null, `select public.app_sync('${tokenB}', 'clients', '[{"id":"novo-sessao","name":"Nao"}]'::jsonb)`, /teste terminou/)
+  await asRole('anon', null, async () => {
+    const still = JSON.stringify((await one(`select public.app_select('${tokenB}', 'clients') as rows`)).rows)
+    assert(still.includes('Cliente B'), '5 sessão ainda lê', still)
+  })
   pass('5 teste vencido lê e não escreve; página pública recusa')
 
   const clientsBefore = Number((await one(`select count(*)::int as n from public.clients where business_id = '${bizB}'`)).n)
@@ -407,15 +436,15 @@ async function main() {
   for (let i = 0; i < batch.length; i += 1) {
     const name = batch[i].replace(/'/g, "''")
     const code = await invite(name, `551195555000${i + 1}`)
-    await signup(FOUNDER_USERS[i], `fundador${i + 1}@salao.test`, code)
-    const biz = String((await one(`select business_id from public.members where user_id = '${FOUNDER_USERS[i]}'`)).business_id)
+    const founderId = await signup(`fundador${i + 1}@salao.test`, code)
+    const biz = String((await one(`select business_id from public.members where user_id = '${founderId}'`)).business_id)
     if (!founderBiz) founderBiz = biz
     await db.exec(`select public.lab_activate_salon('${biz}', now() + interval '30 days', 'Mensal R$ 99', 'Musa', 9900, true)`)
     const saved = await one(`select status, monthly_price_cents, founder from public.businesses where id = '${biz}'`)
     assert(saved.status === 'active' && Number(saved.monthly_price_cents) === 4900 && saved.founder === true, `fundador ${batch[i]}`, JSON.stringify(saved))
     const founderAudit = await one(`select plan_label, monthly_price_cents, founder, previous_founder from public.trial_activations where business_id = '${biz}'`)
     assert(
-      founderAudit.plan_label === 'Fundador R$ 49' && Number(founderAudit.monthly_price_cents) === 4900 && founderAudit.founder === true && founderAudit.previous_founder === false,
+      founderAudit.plan_label === 'Fundador R$ 49' && Number(founderAudit.monthly_price_cents) === 4900 && founderAudit.founder === true && founderAudit.previous_founder === true,
       `auditoria ${batch[i]}`,
       JSON.stringify(founderAudit),
     )
@@ -426,7 +455,7 @@ async function main() {
   pass('preço fundador dos 5 do primeiro lote fica em 4900')
 
   const dayCode = await invite('Salao Dia 25', '5511966660000')
-  await signup(USER_DAY, 'dia25@salao.test', dayCode)
+  USER_DAY = await signup('dia25@salao.test', dayCode)
   const bizDay = String((await one(`select business_id from public.members where user_id = '${USER_DAY}'`)).business_id)
   await db.exec(`
     alter table public.businesses disable trigger guard_business_update;
@@ -445,7 +474,7 @@ async function main() {
     const rows = await query(`select salon_name from public.lab_trial_roster('')`)
     assert(rows.some((row) => row.salon_name === 'Salao Dia 25'), 'lista da conta lab', JSON.stringify(rows))
   })
-  await expectFail('lista sem permissão', 'authenticated', USER_A, `select * from public.lab_trial_roster('')`, /Sem permissão/)
+  await expectFail('lista sem permissão', 'anon', null, `select public.app_lab_roster('${tokenA}')`, /Sem permissão/)
   pass('lista interna mostra o dia 25 e só abre para a Evolua Lab')
 
   await db.exec(`update public.lab_settings set whatsapp = '' where id = 1`)

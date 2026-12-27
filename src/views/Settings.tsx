@@ -8,7 +8,7 @@ import { useStore } from '../store'
 import { slugOk } from '../trial'
 
 export function Settings() {
-  const { business, session, setBusiness, setSessionName, restoreDemo, startBlank, logout, usingSupabase, supabaseUrl, readOnly } = useStore()
+  const { business, session, setBusiness, setSessionName, restoreDemo, startBlank, logout, usingSupabase, supabaseUrl, readOnly, changePassword } = useStore()
   const [name, setName] = useState(business.name)
   const [logo, setLogo] = useState(business.logo)
   const [phone, setPhone] = useState(business.phone)
@@ -18,6 +18,9 @@ export function Settings() {
   const [openMin, setOpenMin] = useState(business.openMin)
   const [closeMin, setCloseMin] = useState(business.closeMin)
   const [userName, setUserName] = useState(session?.name ?? '')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [nextPassword, setNextPassword] = useState('')
+  const [passwordNotice, setPasswordNotice] = useState('')
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
   const [sbUrl, setSbUrl] = useState(supabaseUrl ?? '')
@@ -132,6 +135,33 @@ export function Settings() {
         </div>
         <label className="field"><span>Seu nome</span><input value={userName} onChange={(e) => setUserName(e.target.value)} /></label>
         <p className="muted">Login: {session?.email}</p>
+        {usingSupabase ? (
+          <div className="stack">
+            <div className="split">
+              <label className="field"><span>Senha atual</span><input type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} /></label>
+              <label className="field"><span>Nova senha</span><input type="password" autoComplete="new-password" value={nextPassword} onChange={(e) => setNextPassword(e.target.value)} /></label>
+            </div>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setPasswordNotice('')
+                setError('')
+                void changePassword(currentPassword, nextPassword).then((message) => {
+                  if (message) setError(message)
+                  else {
+                    setCurrentPassword('')
+                    setNextPassword('')
+                    setPasswordNotice('Senha alterada.')
+                  }
+                })
+              }}
+            >
+              Trocar senha
+            </button>
+            {passwordNotice ? <p className="code-hint">{passwordNotice}</p> : null}
+          </div>
+        ) : null}
         </fieldset>
         {error ? <p className="warn">{error}</p> : null}
         <div className="row">
@@ -156,7 +186,7 @@ export function Settings() {
       <h2>Supabase</h2>
       <p className="lede">
         {usingSupabase
-          ? `Este salão grava no Supabase (${supabaseUrl}). A chave anon é pública. Quem protege os dados é o RLS do SQL.`
+          ? `Este salão grava no Supabase (${supabaseUrl}). A chave anon é pública. Cada leitura e gravação confere o token da sessão no banco.`
           : 'A agenda ainda está neste navegador. Crie um projeto no Supabase, execute o arquivo supabase/migrations/20261207180000_init.sql no SQL Editor e cole a URL e a chave anon.'}
       </p>
       <div className="stack">

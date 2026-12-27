@@ -4,7 +4,7 @@ import { bindMediaBusiness, mediaRows } from './mediaFiles'
 import { BRAND_COLOR, nameFromEmail } from './format'
 import { loadLocal, localSalonRaw } from './local'
 import { blankState, guestState } from './seed'
-import { getSupabase } from './supabase'
+import { getSupabase, readAppToken, writeAppToken } from './supabase'
 import type { AccessPerson, Appointment, Client, GiftCard, PayMethod, PendingInvite, Product, Sale, SalonInvite, Service, Staff, State, Status } from './types'
 
 let businessId = ''
@@ -13,6 +13,53 @@ let latest: State | null = null
 let timer = 0
 let writing = false
 let reportError = (_message: string) => {}
+
+type SessionListener = (user: { id: string; email: string; name: string } | null, event: string) => void
+type SessionPayload = {
+  token: string
+  user_id: string
+  email: string
+  name: string
+  role: string
+  business_id: string | null
+  lab: boolean
+}
+
+const listeners = new Set<SessionListener>()
+let sessionEpoch = 0
+
+function notifySession(user: { id: string; email: string; name: string } | null, event: string) {
+  for (const listener of listeners) listener(user, event)
+}
+
+function rememberSession(payload: SessionPayload | null) {
+  sessionEpoch += 1
+  if (!payload?.token || !payload.user_id) {
+    writeAppToken(null)
+    businessId = ''
+    return
+  }
+  writeAppToken(payload.token)
+  businessId = payload.business_id ? String(payload.business_id) : ''
+}
+
+function token() {
+  return readAppToken()
+}
+
+async function rpc<T>(fn: string, args: Record<string, unknown>) {
+  const supabase = getSupabase()
+  if (!supabase) throw new Error('Supabase sem configuração')
+  const { data, error } = await supabase.rpc(fn, args)
+  if (error) throw new Error(error.message)
+  return data as T
+}
+
+async function withToken<T>(fn: string, args: Record<string, unknown> = {}) {
+  const current = token()
+  if (!current) throw new Error('Sessão inválida')
+  return rpc<T>(fn, { p_token: current, ...args })
+}
 
 export function onSyncError(fn: (message: string) => void) {
   reportError = fn
@@ -28,20 +75,8 @@ function fail(error: { message: string } | null, label: string) {
 }
 
 async function syncRows(table: string, rows: Record<string, unknown>[]) {
-  const supabase = getSupabase()
-  if (!supabase || !businessId) return
-  if (rows.length) {
-    const { error } = await supabase.from(table).upsert(rows, { onConflict: 'business_id,id' })
-    fail(error, table)
-  }
-  const { data, error } = await supabase.from(table).select('id').eq('business_id', businessId)
-  fail(error, table)
-  const keep = new Set(rows.map((row) => String(row.id)))
-  const remove = (data ?? []).map((row) => String(row.id)).filter((id) => !keep.has(id))
-  if (remove.length) {
-    const { error: deleteError } = await supabase.from(table).delete().eq('business_id', businessId).in('id', remove)
-    fail(deleteError, table)
-  }
+  if (!businessId || !token()) return
+  await withToken('app_sync', { p_table: table, p_rows: rows })
 }
 
 function mapMembers(rows: Record<string, unknown>[] | null): AccessPerson[] {
@@ -73,29 +108,19 @@ function isBareSalon(state: State) {
   )
 }
 
-async function fillMemberEmail(userId: string, email: string) {
-  const supabase = getSupabase()
-  const mail = email.trim().toLowerCase()
-  if (!supabase || !mail) return
-  await supabase.from('members').update({ email: mail }).eq('user_id', userId).eq('email', '')
-}
-
 function isOwnerHere(state: State, email: string) {
   const mail = email.trim().toLowerCase()
   return state.members.some((person) => person.email.toLowerCase() === mail && person.role === 'owner')
 }
 
 async function findSalon(userId: string) {
-  const supabase = getSupabase()
-  if (!supabase) throw new Error('Supabase sem configuração')
-  const found = await supabase.from('members').select('business_id').eq('user_id', userId).maybeSingle()
-  fail(found.error, 'members')
-  if (!found.data?.business_id) {
+  const current = await withToken<SessionPayload | null>('app_session')
+  if (!current?.user_id || current.user_id !== userId) {
     businessId = ''
     return false
   }
-  businessId = found.data.business_id
-  return true
+  businessId = current.business_id ? String(current.business_id) : ''
+  return Boolean(businessId)
 }
 
 function salonStatus(value: unknown): State['business']['status'] {
@@ -144,34 +169,50 @@ function mapClient(row: Record<string, unknown>): Client {
   }
 }
 
+async function readTable(table: string) {
+  const data = await withToken<unknown>('app_select', { p_table: table })
+  return (Array.isArray(data) ? data : []) as Record<string, unknown>[]
+}
+
 async function readState(email: string, name: string): Promise<State> {
-  const supabase = getSupabase()
-  if (!supabase || !businessId) return guestState()
-  const bid = businessId
-  const [business, settings, staff, services, prices, products, clients, appointments, sales, templates, documents, outreach, waitlist, gifts, members, invites, media] =
+  if (!getSupabase() || !businessId) return guestState()
+  const [business, settingsRows, staffRows, servicesRows, priceRows, productRows, clientRows, appointmentRows, saleRows, templateRows, documentRows, outreachRows, waitRows, giftRows, memberRows, inviteRows, mediaRowsRaw] =
     await Promise.all([
-      supabase.from('businesses').select('*').eq('id', bid).maybeSingle(),
-      supabase.from('salon_settings').select('*').eq('business_id', bid).maybeSingle(),
-      supabase.from('staff').select('*').eq('business_id', bid),
-      supabase.from('services').select('*').eq('business_id', bid),
-      supabase.from('staff_prices').select('*').eq('business_id', bid),
-      supabase.from('products').select('*').eq('business_id', bid),
-      supabase.from('clients').select('*').eq('business_id', bid),
-      supabase.from('appointments').select('*').eq('business_id', bid),
-      supabase.from('sales').select('*').eq('business_id', bid),
-      supabase.from('templates').select('*').eq('business_id', bid),
-      supabase.from('documents').select('*').eq('business_id', bid),
-      supabase.from('outreach').select('*').eq('business_id', bid),
-      supabase.from('waitlist').select('*').eq('business_id', bid),
-      supabase.from('gift_cards').select('*').eq('business_id', bid),
-      supabase.from('members').select('*').eq('business_id', bid),
-      supabase.from('invites').select('*').eq('business_id', bid).is('accepted_at', null),
-      supabase.from('media').select('*').eq('business_id', bid),
+      withToken<Record<string, unknown> | null>('app_select', { p_table: 'businesses' }),
+      readTable('salon_settings'),
+      readTable('staff'),
+      readTable('services'),
+      readTable('staff_prices'),
+      readTable('products'),
+      readTable('clients'),
+      readTable('appointments'),
+      readTable('sales'),
+      readTable('templates'),
+      readTable('documents'),
+      readTable('outreach'),
+      readTable('waitlist'),
+      readTable('gift_cards'),
+      readTable('members'),
+      readTable('invites'),
+      readTable('media'),
     ])
-  for (const result of [business, settings, staff, services, prices, products, clients, appointments, sales, templates, documents, outreach, waitlist, gifts, members, invites, media]) {
-    fail(result.error, 'leitura')
-  }
-  const biz = business.data
+  const settings = { data: settingsRows[0] ?? null }
+  const staff = { data: staffRows }
+  const services = { data: servicesRows }
+  const prices = { data: priceRows }
+  const products = { data: productRows }
+  const clients = { data: clientRows }
+  const appointments = { data: appointmentRows }
+  const sales = { data: saleRows }
+  const templates = { data: templateRows }
+  const documents = { data: documentRows }
+  const outreach = { data: outreachRows }
+  const waitlist = { data: waitRows }
+  const gifts = { data: giftRows }
+  const members = { data: memberRows }
+  const invites = { data: inviteRows }
+  const media = { data: mediaRowsRaw }
+  const biz = business
   const blank = blankState({ email, name })
   return {
     ...blank,
@@ -300,10 +341,9 @@ async function readState(email: string, name: string): Promise<State> {
 }
 
 async function fetchPending(): Promise<PendingInvite | null> {
-  const supabase = getSupabase()
-  if (!supabase) return null
-  const { data, error } = await supabase.rpc('my_pending_invites')
-  if (error || !Array.isArray(data) || !data[0]) return null
+  if (!getSupabase() || !token()) return null
+  const data = await withToken<unknown>('app_pending_invites')
+  if (!Array.isArray(data) || !data[0]) return null
   const row = data[0] as Record<string, unknown>
   return {
     id: String(row.id ?? ''),
@@ -315,17 +355,11 @@ async function fetchPending(): Promise<PendingInvite | null> {
 }
 
 export async function loadAccess() {
-  const supabase = getSupabase()
-  if (!supabase || !businessId) return { members: [] as AccessPerson[], invites: [] as SalonInvite[] }
-  const [members, invites] = await Promise.all([
-    supabase.from('members').select('*').eq('business_id', businessId),
-    supabase.from('invites').select('*').eq('business_id', businessId).is('accepted_at', null),
-  ])
-  fail(members.error, 'acessos')
-  fail(invites.error, 'convites')
+  if (!getSupabase() || !businessId) return { members: [] as AccessPerson[], invites: [] as SalonInvite[] }
+  const [members, invites] = await Promise.all([readTable('members'), readTable('invites')])
   return {
-    members: mapMembers(members.data as Record<string, unknown>[] | null),
-    invites: mapInvites(invites.data as Record<string, unknown>[] | null),
+    members: mapMembers(members),
+    invites: mapInvites(invites),
   }
 }
 
@@ -335,7 +369,6 @@ export async function pullSalon(userId: string, email: string, name: string) {
   if (!found) {
     return { state: { ...guestState(), session: { email, name: displayName } }, noSalon: true }
   }
-  await fillMemberEmail(userId, email)
   let state = await readState(email, displayName)
   let pending = await fetchPending()
   if (pending && isOwnerHere(state, email) && isBareSalon(state)) {
@@ -463,26 +496,35 @@ export async function checkTrialCode(code: string) {
 }
 
 export async function saveSalonProfile(patch: { name: string; city: string; contactWhatsapp: string; slug: string }) {
-  const supabase = getSupabase()
-  if (!supabase || !businessId) return 'Supabase sem configuração'
-  const slug = patch.slug.trim().toLowerCase()
-  const { error } = await supabase.from('businesses').update({
-    name: patch.name,
-    city: patch.city,
-    contact_whatsapp: patch.contactWhatsapp,
-    slug: slug || null,
-  }).eq('id', businessId)
-  if (!error) return null
-  if (error.code === '23505' || /duplicate|unique/i.test(error.message)) return 'Esse endereço já está em uso. Escolha outro.'
-  return error.message
+  if (!getSupabase() || !businessId) return 'Supabase sem configuração'
+  try {
+    await withToken('app_update_business', {
+      p_patch: {
+        name: patch.name,
+        city: patch.city,
+        contact_whatsapp: patch.contactWhatsapp,
+        slug: patch.slug.trim().toLowerCase(),
+      },
+    })
+    return null
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Não consegui gravar o salão'
+    if (/duplicate|unique|endereço/i.test(message)) return 'Esse endereço já está em uso. Escolha outro.'
+    return message
+  }
 }
 
 export async function loadLab() {
-  const supabase = getSupabase()
-  if (!supabase) return { lab: false, whatsapp: '' }
-  const [lab, phone] = await Promise.all([supabase.rpc('is_lab_operator'), supabase.rpc('evolua_whatsapp')])
-  if (lab.error || phone.error) return { lab: false, whatsapp: '' }
-  return { lab: lab.data === true, whatsapp: typeof phone.data === 'string' ? phone.data : '' }
+  if (!getSupabase() || !token()) return { lab: false, whatsapp: '' }
+  try {
+    const [lab, phone] = await Promise.all([
+      withToken<boolean>('app_is_operator'),
+      withToken<string>('app_whatsapp'),
+    ])
+    return { lab: lab === true, whatsapp: typeof phone === 'string' ? phone : '' }
+  } catch {
+    return { lab: false, whatsapp: '' }
+  }
 }
 
 export type TrialRosterRow = {
@@ -523,31 +565,37 @@ export type OpenTrialInvite = {
 }
 
 export async function loadTrialRoster() {
-  const supabase = getSupabase()
-  if (!supabase) return { error: 'Supabase sem configuração', rows: [] as TrialRosterRow[] }
-  const { data, error } = await supabase.rpc('lab_trial_roster')
-  if (error) return { error: error.message, rows: [] as TrialRosterRow[] }
-  return { error: null, rows: (data ?? []) as TrialRosterRow[] }
+  if (!getSupabase()) return { error: 'Supabase sem configuração', rows: [] as TrialRosterRow[] }
+  try {
+    const data = await withToken<TrialRosterRow[] | null>('app_lab_roster')
+    return { error: null, rows: data ?? [] }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : 'Não consegui ler o piloto', rows: [] as TrialRosterRow[] }
+  }
 }
 
 export async function loadOpenTrialInvites() {
-  const supabase = getSupabase()
-  if (!supabase) return { error: 'Supabase sem configuração', rows: [] as OpenTrialInvite[] }
-  const { data, error } = await supabase.rpc('lab_open_invites')
-  if (error) return { error: error.message, rows: [] as OpenTrialInvite[] }
-  return { error: null, rows: (data ?? []) as OpenTrialInvite[] }
+  if (!getSupabase()) return { error: 'Supabase sem configuração', rows: [] as OpenTrialInvite[] }
+  try {
+    const data = await withToken<OpenTrialInvite[] | null>('app_lab_open_invites')
+    return { error: null, rows: data ?? [] }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : 'Não consegui ler os convites', rows: [] as OpenTrialInvite[] }
+  }
 }
 
 export async function createTrialInvite(name: string, whatsapp: string) {
-  const supabase = getSupabase()
-  if (!supabase) return { error: 'Supabase sem configuração', code: '' }
-  const { data, error } = await supabase.rpc('lab_create_trial_invite', {
-    p_prospect_name: name,
-    p_prospect_whatsapp: whatsapp,
-    p_days: 14,
-  })
-  if (error) return { error: error.message, code: '' }
-  return { error: null, code: String(data ?? '') }
+  if (!getSupabase()) return { error: 'Supabase sem configuração', code: '' }
+  try {
+    const data = await withToken<string>('app_lab_create_invite', {
+      p_prospect_name: name,
+      p_prospect_whatsapp: whatsapp,
+      p_days: 14,
+    })
+    return { error: null, code: String(data ?? '') }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : 'Não consegui criar o convite', code: '' }
+  }
 }
 
 export async function activateTrialSalon(
@@ -557,132 +605,135 @@ export async function activateTrialSalon(
   monthlyPriceCents: number,
   founder: boolean,
 ) {
-  const supabase = getSupabase()
-  if (!supabase) return 'Supabase sem configuração'
-  const { error } = await supabase.rpc('lab_activate_salon', {
-    p_business_id: businessIdToActivate,
-    p_paid_until: paidUntil,
-    p_plan_label: planLabel,
-    p_monthly_price_cents: monthlyPriceCents,
-    p_founder: founder,
-  })
-  return error ? error.message : null
-}
-
-function rpcError(error: { message: string } | null) {
-  return error ? error.message : null
+  if (!getSupabase()) return 'Supabase sem configuração'
+  try {
+    await withToken('app_lab_activate', {
+      p_business_id: businessIdToActivate,
+      p_paid_until: paidUntil,
+      p_plan_label: planLabel,
+      p_monthly_price_cents: monthlyPriceCents,
+      p_founder: founder,
+    })
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Não consegui ativar o salão'
+  }
 }
 
 export async function createInvite(email: string, role: 'partner' | 'employee') {
-  const supabase = getSupabase()
-  if (!supabase) return 'Os convites funcionam com o salão no Supabase.'
-  const { error } = await supabase.rpc('create_invite', { p_email: email, p_role: role })
-  return rpcError(error)
+  if (!getSupabase()) return 'Os convites funcionam com o salão no Supabase.'
+  try {
+    await withToken('app_create_invite', { p_email: email, p_role: role })
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Não consegui convidar'
+  }
 }
 
 export async function revokeInvite(id: string) {
-  const supabase = getSupabase()
-  if (!supabase) return 'Supabase sem configuração'
-  const { error } = await supabase.rpc('revoke_invite', { p_id: id })
-  return rpcError(error)
+  if (!getSupabase()) return 'Supabase sem configuração'
+  try {
+    await withToken('app_revoke_invite', { p_id: id })
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Não consegui cancelar o convite'
+  }
 }
 
 export async function removeMember(userId: string) {
-  const supabase = getSupabase()
-  if (!supabase) return 'Supabase sem configuração'
-  const { error } = await supabase.rpc('remove_member', { p_user_id: userId })
-  return rpcError(error)
+  if (!getSupabase()) return 'Supabase sem configuração'
+  try {
+    await withToken('app_remove_member', { p_user_id: userId })
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Não consegui remover o acesso'
+  }
 }
 
 export async function acceptInvite(id: string) {
-  const supabase = getSupabase()
-  if (!supabase) return 'Supabase sem configuração'
-  const { data, error } = await supabase.rpc('accept_invite', { p_id: id })
-  if (error) return error.message
-  businessId = String(data ?? '')
-  return null
+  if (!getSupabase()) return 'Supabase sem configuração'
+  try {
+    const data = await withToken<string>('app_accept_invite', { p_id: id })
+    businessId = String(data ?? '')
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Não consegui aceitar o convite'
+  }
 }
 
 export async function renameMe(name: string) {
-  const supabase = getSupabase()
-  if (!supabase) return
-  const { data } = await supabase.auth.getUser()
-  const id = data.user?.id
-  if (!id) return
-  await supabase.from('members').update({ name }).eq('user_id', id)
+  if (!getSupabase() || !token()) return
+  await withToken('app_rename', { p_name: name })
 }
 
-function authMessage(error: { message: string; code?: string } | null) {
-  if (!error) return null
-  const code = error.code || ''
-  const msg = error.message.toLowerCase()
-  if (code === 'invalid_credentials' || msg.includes('invalid login credentials')) return 'E-mail ou senha incorretos.'
-  if (code === 'email_not_confirmed' || msg.includes('email not confirmed')) {
-    return 'Confirme o e-mail antes de entrar. Olhe a caixa de entrada e o spam.'
-  }
-  if (code === 'user_already_exists' || msg.includes('user already registered') || msg.includes('already been registered')) {
-    return 'Este e-mail já tem conta. Entre com a senha. Se ela ainda não foi criada, use Esqueci a senha.'
-  }
-  if (msg.includes('password') && (msg.includes('at least') || msg.includes('6'))) return 'A senha precisa de pelo menos 6 caracteres.'
-  if (code === 'over_email_send_rate_limit' || msg.includes('email rate limit')) {
-    return 'O envio de e-mail do Supabase pausou por cerca de 1 hora. Entrar com senha não usa e-mail. Se a conta ainda não tem senha, espere e use Esqueci a senha uma vez.'
-  }
-  return error.message
+function friendly(message: string) {
+  const msg = message.toLowerCase()
+  if (msg.includes('incorretos')) return 'E-mail ou senha incorretos.'
+  if (msg.includes('já tem conta')) return 'Este e-mail já tem conta. Entre com a senha.'
+  if (msg.includes('pelo menos 6')) return 'A senha precisa de pelo menos 6 caracteres.'
+  return message
+}
+
+async function openSession(payload: SessionPayload | null) {
+  if (!payload?.token || !payload.user_id) throw new Error('Não consegui abrir a sessão')
+  rememberSession(payload)
+  notifySession({ id: payload.user_id, email: payload.email, name: payload.name || nameFromEmail(payload.email) }, 'SIGNED_IN')
 }
 
 export async function signInWithPassword(email: string, password: string) {
-  const supabase = getSupabase()
-  if (!supabase) return 'Supabase sem configuração'
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
-  return authMessage(error)
+  if (!getSupabase()) return 'Supabase sem configuração'
+  try {
+    const data = await rpc<SessionPayload>('app_login', { p_email: email.trim().toLowerCase(), p_password: password })
+    await openSession(data)
+    return null
+  } catch (error) {
+    return friendly(error instanceof Error ? error.message : 'Não consegui entrar')
+  }
 }
 
-const CONFIRM_EMAIL_REDIRECT = 'https://studioevo-erp.vercel.app'
-
 export async function signUpWithPassword(email: string, password: string, trialCode = '') {
-  const supabase = getSupabase()
-  if (!supabase) return { error: 'Supabase sem configuração', needsEmailConfirm: false }
+  if (!getSupabase()) return { error: 'Supabase sem configuração', needsEmailConfirm: false }
   const code = trialCode.trim()
-  if (code) {
-    const invalid = await checkTrialCode(code)
-    if (invalid) return { error: invalid, needsEmailConfirm: false }
+  try {
+    const data = await rpc<SessionPayload>('app_register', {
+      p_email: email.trim().toLowerCase(),
+      p_password: password,
+      p_name: nameFromEmail(email),
+      p_code: code,
+    })
+    await openSession(data)
+    return { error: null, needsEmailConfirm: false }
+  } catch (error) {
+    return { error: friendly(error instanceof Error ? error.message : 'Não consegui criar a conta'), needsEmailConfirm: false }
   }
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      emailRedirectTo: CONFIRM_EMAIL_REDIRECT,
-      data: code ? { trial_code: code } : undefined,
-    },
-  })
-  if (error) return { error: authMessage(error), needsEmailConfirm: false }
-  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-    return {
-      error: 'Este e-mail já tem conta. Entre com a senha. Se ela ainda não foi criada, use Esqueci a senha.',
-      needsEmailConfirm: false,
-    }
-  }
-  return { error: null, needsEmailConfirm: !data.session }
 }
 
 export async function requestPasswordReset(email: string) {
-  const supabase = getSupabase()
-  if (!supabase) return 'Supabase sem configuração'
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
-  return authMessage(error)
+  void email
+  return 'A troca de senha não usa e-mail. Entre em Ajustes com a senha atual, ou peça uma senha nova ao dono do salão ou à Evolua Lab.'
 }
 
-export async function updateOwnPassword(password: string) {
-  const supabase = getSupabase()
-  if (!supabase) return 'Supabase sem configuração'
-  const { error } = await supabase.auth.updateUser({ password })
-  return authMessage(error)
+export async function updateOwnPassword(password: string, current = '') {
+  if (!getSupabase()) return 'Supabase sem configuração'
+  try {
+    await withToken('app_change_password', { p_current: current, p_next: password })
+    return null
+  } catch (error) {
+    return friendly(error instanceof Error ? error.message : 'Não consegui trocar a senha')
+  }
 }
 
 export async function signOutRemote() {
-  const supabase = getSupabase()
-  if (!supabase) return
-  await supabase.auth.signOut()
+  const current = token()
+  if (getSupabase() && current) {
+    try {
+      await rpc('app_logout', { p_token: current })
+    } catch {
+      /* sair no navegador mesmo se a sessão já tiver vencido */
+    }
+  }
+  rememberSession(null)
+  notifySession(null, 'SIGNED_OUT')
 }
 
 export function schedulePush(state: State) {
@@ -712,12 +763,10 @@ async function flush() {
 }
 
 export async function pushSalon(state: State) {
-  const supabase = getSupabase()
-  if (!supabase || !businessId || !state.session) return
+  if (!getSupabase() || !businessId || !state.session || !token()) return
   const bid = businessId
-  const business = await supabase
-    .from('businesses')
-    .update({
+  await withToken('app_update_business', {
+    p_patch: {
       name: state.business.name,
       phone: state.business.phone,
       city: state.business.city,
@@ -725,17 +774,11 @@ export async function pushSalon(state: State) {
       close_min: state.business.closeMin,
       logo: state.business.logo,
       demo: state.demo,
-      slug: state.business.slug.trim().toLowerCase() || null,
+      slug: state.business.slug.trim().toLowerCase(),
       contact_whatsapp: state.business.contactWhatsapp,
-    })
-    .eq('id', bid)
-  fail(business.error, 'salão')
-  const settings = await supabase.from('salon_settings').upsert({
-    business_id: bid,
-    crm: state.crm,
-    loyalty: state.loyalty,
+    },
   })
-  fail(settings.error, 'ajustes')
+  await withToken('app_save_settings', { p_crm: state.crm, p_loyalty: state.loyalty })
   await syncRows(
     'staff',
     state.staff.map((person) => ({
@@ -764,24 +807,13 @@ export async function pushSalon(state: State) {
       return_days: service.returnDays,
     })),
   )
-  const priceRows = state.staffPrices.map((row) => ({
-    business_id: bid,
-    staff_id: row.staffId,
-    service_id: row.serviceId,
-    price: row.price,
-  }))
-  if (priceRows.length) {
-    const { error } = await supabase.from('staff_prices').upsert(priceRows, { onConflict: 'business_id,staff_id,service_id' })
-    fail(error, 'staff_prices')
-  }
-  const { data: currentPrices, error: priceRead } = await supabase.from('staff_prices').select('staff_id,service_id').eq('business_id', bid)
-  fail(priceRead, 'staff_prices')
-  const keepPrices = new Set(state.staffPrices.map((row) => `${row.staffId}:${row.serviceId}`))
-  for (const row of currentPrices ?? []) {
-    if (keepPrices.has(`${row.staff_id}:${row.service_id}`)) continue
-    const { error } = await supabase.from('staff_prices').delete().eq('business_id', bid).eq('staff_id', row.staff_id).eq('service_id', row.service_id)
-    fail(error, 'staff_prices')
-  }
+  await withToken('app_sync_prices', {
+    p_rows: state.staffPrices.map((row) => ({
+      staff_id: row.staffId,
+      service_id: row.serviceId,
+      price: row.price,
+    })),
+  })
   await syncRows(
     'products',
     state.products.map((product: Product) => ({
@@ -928,14 +960,31 @@ export async function pushSalon(state: State) {
   )
 }
 
-export function watchAuth(onSession: (user: { id: string; email: string } | null, event: string) => void) {
-  const supabase = getSupabase()
-  if (!supabase) return () => {}
-  const { data } = supabase.auth.onAuthStateChange((event, session) => {
-    window.setTimeout(() => {
-      if (!session?.user) onSession(null, event)
-      else onSession({ id: session.user.id, email: session.user.email ?? '' }, event)
-    }, 0)
-  })
-  return () => data.subscription.unsubscribe()
+export function watchAuth(onSession: SessionListener) {
+  if (!getSupabase()) return () => {}
+  listeners.add(onSession)
+  const epoch = sessionEpoch
+  void (async () => {
+    const current = token()
+    if (!current) {
+      if (epoch !== sessionEpoch || !listeners.has(onSession)) return
+      onSession(null, 'INITIAL')
+      return
+    }
+    try {
+      const data = await rpc<SessionPayload | null>('app_session', { p_token: current })
+      if (epoch !== sessionEpoch || !listeners.has(onSession)) return
+      if (!data?.user_id) {
+        rememberSession(null)
+        onSession(null, 'INITIAL')
+        return
+      }
+      businessId = data.business_id ? String(data.business_id) : ''
+      onSession({ id: data.user_id, email: data.email, name: data.name || nameFromEmail(data.email) }, 'INITIAL')
+    } catch {
+      if (epoch !== sessionEpoch || !listeners.has(onSession)) return
+      onSession(null, 'INITIAL')
+    }
+  })()
+  return () => listeners.delete(onSession)
 }

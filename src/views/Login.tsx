@@ -61,10 +61,8 @@ export function Login() {
     }
     setBusy(true)
     if (mode === 'forgot') {
-      const message = await requestPasswordReset(next)
       setBusy(false)
-      if (message) setError(message)
-      else setNotice('Enviamos um link para você escolher a senha. Abra o e-mail. Isso só acontece quando você pede.')
+      setNotice((await requestPasswordReset(next)) ?? '')
       return
     }
     if (mode === 'create') {
@@ -72,13 +70,6 @@ export function Login() {
       setBusy(false)
       if (result.error) {
         setError(result.error)
-        return
-      }
-      if (result.needsEmailConfirm) {
-        setNotice('Conta criada. Confirme o e-mail e depois entre com a senha. Esse e-mail só é necessário nesta primeira vez.')
-        setMode('enter')
-        setPassword('')
-        setAgain('')
         return
       }
       location.hash = '#agenda'
@@ -90,8 +81,8 @@ export function Login() {
     else location.hash = '#agenda'
   }
 
-  const title = mode === 'create' ? 'Crie seu acesso com e-mail e senha.' : mode === 'forgot' ? 'Informe o e-mail da conta para escolher uma senha.' : 'Entre com o e-mail e a senha do salão.'
-  const action = mode === 'create' ? 'Criar conta' : mode === 'forgot' ? 'Enviar link' : 'Entrar'
+  const title = mode === 'create' ? 'Crie seu acesso com e-mail e senha.' : mode === 'forgot' ? 'A senha não chega por e-mail.' : 'Entre com o e-mail e a senha do salão.'
+  const action = mode === 'create' ? 'Criar conta' : mode === 'forgot' ? 'Como trocar a senha' : 'Entrar'
   const pending = mode === 'create' ? 'Criando…' : mode === 'forgot' ? 'Enviando…' : 'Entrando…'
 
   return (
@@ -140,11 +131,8 @@ export function Login() {
             )}
           </div>
         ) : null}
-        {usingSupabase && mode === 'enter' ? (
-          <p className="quiet">Se você entrava só com o link do e-mail, use Esqueci a senha uma vez para criar a senha.</p>
-        ) : null}
         {usingSupabase && mode === 'create' ? (
-          <p className="quiet">Se você foi convidado para a equipe, deixe o código em branco e use o e-mail do convite.</p>
+          <p className="quiet">O código de convite cria o salão em teste, sem e-mail de confirmação. Se você foi convidado para a equipe, deixe o código em branco e use o e-mail do convite.</p>
         ) : null}
         <a className="quiet" href="#agendar">Agendar como cliente</a>
       </form>

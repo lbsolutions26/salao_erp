@@ -78,6 +78,7 @@ type Store = State & {
   signUpWithPassword: (email: string, password: string, trialCode?: string) => Promise<{ error: string | null; needsEmailConfirm: boolean }>
   requestPasswordReset: (email: string) => Promise<string | null>
   setPassword: (password: string) => Promise<string | null>
+  changePassword: (current: string, next: string) => Promise<string | null>
   saveProfile: (patch: { name: string; city: string; contactWhatsapp: string; slug: string }) => Promise<string | null>
 }
 
@@ -140,7 +141,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             setLabWhatsapp('')
             setSyncError('')
           } else {
-            const next = await pullSalon(user.id, user.email, nameFromEmail(user.email))
+            const next = await pullSalon(user.id, user.email, user.name || nameFromEmail(user.email))
             const who = await loadLab()
             setState(next.state)
             setNoSalon(next.noSalon)
@@ -578,6 +579,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!message) setMustSetPassword(false)
         return message
       },
+      changePassword: (current, next) => updateOwnPassword(next, current),
     }
   }, [state, checkout, update, usingSupabase, ready, syncError, mustSetPassword, lab, noSalon, labWhatsapp])
 
