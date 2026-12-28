@@ -17,7 +17,9 @@ import { Login, SetPassword } from './views/Login'
 import { Marketing } from './views/Marketing'
 import { NoSalon } from './views/NoSalon'
 import { Onboarding } from './views/Onboarding'
+import { Monitor } from './views/Monitor'
 import { Pilot } from './views/Pilot'
+import { isPilotMonitor } from './remote'
 import { Reports } from './views/Reports'
 import { Sales } from './views/Sales'
 import { Settings } from './views/Settings'
@@ -59,7 +61,7 @@ function Root() {
       document.title = !usingSupabase && business.name ? `Agendar · ${business.name}` : 'Agendar · studioevo.'
       return
     }
-    const page = hash === '#piloto' ? 'Acompanhamento' : NAV.find((item) => item.hash === hash)?.label
+    const page = hash === '#piloto' ? 'Acompanhamento' : hash === '#convites' ? 'Monitoramento' : NAV.find((item) => item.hash === hash)?.label
     document.title = page ? `${page} · ${business.name}` : business.name || 'studioevo.'
   }, [hash, business.name, publicSlug, usingSupabase])
 
@@ -77,13 +79,17 @@ function Root() {
   }
   if (session && mustSetPassword) return <SetPassword />
   if (!session) return <Login />
-  if (noSalon) return hash === '#piloto' ? <Pilot /> : <NoSalon />
-  if (needsOwnerSetup({ usingSupabase, email: session.email, members, business }) && hash !== '#piloto') return <Onboarding />
+  if (noSalon) {
+    if (hash === '#piloto') return <Pilot />
+    if (hash === '#convites') return <Monitor />
+    return <NoSalon />
+  }
+  if (needsOwnerSetup({ usingSupabase, email: session.email, members, business }) && hash !== '#piloto' && hash !== '#convites') return <Onboarding />
 
   const q = query.trim().toLowerCase()
   const results = q.length < 2 ? [] : clients.filter((client) => client.name.toLowerCase().includes(q) || client.phone.includes(query.trim()) || client.email.toLowerCase().includes(q)).slice(0, 6)
-  const known = NAV.some((item) => item.hash === hash) || hash === '#piloto'
-  const title = hash === '#piloto' ? 'Acompanhamento' : NAV.find((item) => item.hash === hash)?.label ?? 'Agenda'
+  const known = NAV.some((item) => item.hash === hash) || hash === '#piloto' || hash === '#convites'
+  const title = hash === '#piloto' ? 'Acompanhamento' : hash === '#convites' ? 'Monitoramento' : NAV.find((item) => item.hash === hash)?.label ?? 'Agenda'
   const bookingHref = !usingSupabase ? '#agendar' : business.slug ? `#agendar/${business.slug}` : ''
 
   let page = <Calendar />
@@ -96,6 +102,7 @@ function Root() {
   else if (hash === '#relatorios') page = <Reports />
   else if (hash === '#ajustes') page = <Settings />
   else if (hash === '#piloto') page = <Pilot />
+  else if (hash === '#convites') page = <Monitor />
 
   return (
     <div className={readOnly ? 'shell is-readonly' : 'shell'}>
@@ -120,6 +127,7 @@ function Root() {
         </nav>
         {bookingHref ? <a className="side-link" href={bookingHref}>Página de agendamento</a> : <p className="side-link">O link público aparece depois do endereço do salão.</p>}
         {lab ? <a className="side-link" href="#piloto">Acompanhamento</a> : null}
+        {isPilotMonitor(session.email) ? <a className="side-link" href="#convites">Monitoramento</a> : null}
       </aside>
       <div className="main">
         <TrialBanner access={accessOf(business, usingSupabase)} whatsapp={labWhatsapp} salonName={business.name} />

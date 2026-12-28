@@ -140,6 +140,7 @@ async function main() {
 
   await db.exec(sqlFile('20261223180000_trial_30_dias.sql'))
   await db.exec(sqlFile('20261227200000_acesso_tabela.sql'))
+  await db.exec(sqlFile('20261228190000_monitor_convites.sql'))
 
   const existing = await one(`select status, slug, city, founder, monthly_price_cents from public.businesses where id = '${existingBiz}'`)
   assert(existing.status === 'active', '8 status', String(existing.status))
@@ -476,6 +477,46 @@ async function main() {
   })
   await expectFail('lista sem permissão', 'anon', null, `select public.app_lab_roster('${tokenA}')`, /Sem permissão/)
   pass('lista interna mostra o dia 25 e só abre para a Evolua Lab')
+
+  await db.exec(`select set_config('search_path', 'public, extensions', false)`)
+  await db.exec(`
+    insert into public.app_users (email, password_hash, name, role)
+    values
+      ('evolualab.gestao@gmail.com', crypt('${TEST_PASSWORD}', gen_salt('bf', 10)), 'Operação', 'operador'),
+      ('outro@evolua.test', crypt('${TEST_PASSWORD}', gen_salt('bf', 10)), 'Outro', 'operador');
+  `)
+  const tokenOps = String(asDoc((await one(`select public.app_login('evolualab.gestao@gmail.com', '${TEST_PASSWORD}') as doc`)).doc).token)
+  const tokenOther = String(asDoc((await one(`select public.app_login('outro@evolua.test', '${TEST_PASSWORD}') as doc`)).doc).token)
+  await expectFail('monitor sessão curta', 'anon', null, `select public.app_monitor_pilot('curto')`, /Sessão inválida/)
+  await expectFail('monitor salão', 'anon', null, `select public.app_monitor_pilot('${tokenA}')`, /Sem permissão/)
+  await expectFail('monitor outro operador', 'anon', null, `select public.app_monitor_pilot('${tokenOther}')`, /Sem permissão/)
+  await expectFail('monitor leitura direta', 'anon', null, 'select * from public.trial_invites', /permission denied/)
+  const policyCount = Number((await one(`
+    select count(*)::int as n
+    from pg_policy as policy
+    join pg_class as relation on relation.oid = policy.polrelid
+    join pg_namespace as namespace on namespace.oid = relation.relnamespace
+    where namespace.nspname = 'public' and relation.relname = 'trial_invites'
+  `)).n)
+  assert(policyCount === 0, 'monitor sem policy', String(policyCount))
+  const monitor = asDoc((await one(`select public.app_monitor_pilot('${tokenOps}') as doc`)).doc)
+  const invites = monitor.invites as Array<Record<string, unknown>>
+  const trials = monitor.trials as Array<Record<string, unknown>>
+  const accounts = monitor.accounts as Array<Record<string, unknown>>
+  const businesses = monitor.businesses as Array<Record<string, unknown>>
+  assert(Array.isArray(invites) && invites.length > 0, 'monitor convites', JSON.stringify(invites))
+  const usedInvite = invites.find((row) => row.code === codeA)
+  assert(usedInvite?.status === 'usado' && usedInvite.business_name === 'salao-a', 'monitor código usado', JSON.stringify(usedInvite))
+  assert(invites.some((row) => row.status === 'não usado' && !row.used_at), 'monitor código livre', JSON.stringify(invites))
+  const dayRow = trials.find((row) => row.business_name === 'Salao Dia 25')
+  assert(dayRow?.urgent === true && dayRow.owner_email === 'dia25@salao.test' && String(dayRow.notice).includes('Dia 25'), 'monitor dia 25', JSON.stringify(dayRow))
+  const fresh = trials.find((row) => row.owner_email === 'a@salao.test')
+  assert(fresh?.urgent === false && Number(fresh?.days_remaining) >= 29 && fresh?.founder === true, 'monitor teste longo', JSON.stringify(fresh))
+  assert(accounts.some((row) => row.email === 'a@salao.test' && row.created_at), 'monitor conta recente', JSON.stringify(accounts))
+  assert(businesses.some((row) => row.created_at), 'monitor salão recente', JSON.stringify(businesses))
+  const definer = await one(`select prosecdef from pg_proc where proname = 'app_monitor_pilot'`)
+  assert(definer.prosecdef === true, 'monitor security definer')
+  pass('monitoramento só abre para evolualab.gestao@gmail.com')
 
   await db.exec(`update public.lab_settings set whatsapp = '' where id = 1`)
   const emptyWa = String((await one(`select public.evolua_whatsapp() as phone`)).phone)

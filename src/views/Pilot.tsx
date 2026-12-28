@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { activateTrialSalon, createTrialInvite, loadOpenTrialInvites, loadTrialRoster, type OpenTrialInvite, type TrialRosterRow } from '../remote'
+import { activateTrialSalon, createTrialInvite, isPilotMonitor, loadOpenTrialInvites, loadTrialRoster, type OpenTrialInvite, type TrialRosterRow } from '../remote'
 import { useStore } from '../store'
 import { formatCents, MONTHLY_PLANS, planForSalon, planFromLabel } from '../trial'
 
@@ -18,7 +18,7 @@ function plusThirty() {
 }
 
 export function Pilot() {
-  const { lab } = useStore()
+  const { lab, session } = useStore()
   const [rows, setRows] = useState<TrialRosterRow[]>([])
   const [invites, setInvites] = useState<OpenTrialInvite[]>([])
   const [error, setError] = useState('')
@@ -99,6 +99,7 @@ export function Pilot() {
   return (
     <section className="page">
       <h2>Acompanhamento do piloto</h2>
+      {isPilotMonitor(session?.email) ? <p><a href="#convites">Abrir o monitoramento dos convites</a></p> : null}
       <p className="lede">
         Nada é enviado daqui. O código só sai para um cliente em potencial com aprovação da Naira e do Rodrigo.
         Quem converter do teste não paga implantação. A mensalidade é R$ 59, R$ 99 ou R$ 149.

@@ -584,6 +584,93 @@ export async function loadOpenTrialInvites() {
   }
 }
 
+export const PILOT_MONITOR_EMAIL = 'evolualab.gestao@gmail.com'
+
+export function isPilotMonitor(email: string | null | undefined) {
+  return (email ?? '').trim().toLowerCase() === PILOT_MONITOR_EMAIL
+}
+
+export type PilotInviteRow = {
+  prospect_name: string
+  code: string
+  status: string
+  used_at: string | null
+  business_name: string
+}
+
+export type PilotTrialRow = {
+  business_id: string
+  business_name: string
+  owner_name: string
+  owner_email: string
+  trial_started_at: string | null
+  trial_ends_at: string | null
+  days_remaining: number | null
+  founder: boolean
+  status: string
+  trial_day: number | null
+  notice: string
+  urgent: boolean
+}
+
+export type PilotAccountRow = {
+  email: string
+  name: string
+  role: string
+  created_at: string
+  business_name: string
+}
+
+export type PilotBusinessRow = {
+  name: string
+  status: string
+  created_at: string
+  owner_name: string
+  owner_email: string
+}
+
+export type PilotMonitor = {
+  invites: PilotInviteRow[]
+  trials: PilotTrialRow[]
+  accounts: PilotAccountRow[]
+  businesses: PilotBusinessRow[]
+}
+
+function asRecord(value: unknown) {
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value) as Record<string, unknown>
+    } catch {
+      return {}
+    }
+  }
+  if (!value || typeof value !== 'object') return {}
+  return value as Record<string, unknown>
+}
+
+function asRows<T>(value: unknown) {
+  return Array.isArray(value) ? value as T[] : []
+}
+
+export async function loadPilotMonitor() {
+  if (!getSupabase()) return { error: 'Supabase sem configuração', data: null as PilotMonitor | null }
+  try {
+    const data = await withToken<PilotMonitor | string | null>('app_monitor_pilot')
+    const doc = asRecord(data)
+    return {
+      error: null,
+      data: {
+        invites: asRows<PilotInviteRow>(doc.invites),
+        trials: asRows<PilotTrialRow>(doc.trials),
+        accounts: asRows<PilotAccountRow>(doc.accounts),
+        businesses: asRows<PilotBusinessRow>(doc.businesses),
+      },
+    }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : 'Não consegui ler o monitoramento', data: null as PilotMonitor | null }
+  }
+}
+
 export async function createTrialInvite(name: string, whatsapp: string) {
   if (!getSupabase()) return { error: 'Supabase sem configuração', code: '' }
   try {
