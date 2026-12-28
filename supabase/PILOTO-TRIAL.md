@@ -21,7 +21,7 @@ Quem aplica é uma pessoa com acesso ao SQL Editor do projeto Supabase do studio
    - `20261208170000_media.sql`
 2. No SQL Editor, execute o arquivo inteiro `20261223180000_trial_30_dias.sql` uma vez.
 3. Salões que já existem ficam `status = active`, com slug preenchido a partir do nome. Ninguém perde o acesso. `paid_until` continua nulo, então não há prazo de corte.
-4. Inclua o e-mail real das contas da Evolua Lab que vão operar o piloto. O e-mail tem de ser o mesmo de `auth.users`:
+4. Inclua o e-mail real das contas de administrador da Evolua Lab. A tabela interna continua `lab_operators`. O e-mail tem de ser o mesmo de `auth.users`:
 
 ```sql
 insert into public.lab_operators (email) values ('email-real@evolua.com');
@@ -39,7 +39,7 @@ update public.lab_settings set whatsapp = '5511...' where id = 1;
 
 ## Como gerar um código
 
-Pela tela: entre com uma conta listada em `lab_operators` e abra `#piloto`. Informe o nome e o WhatsApp do cliente em potencial e use **Gerar código**. O código vale 14 dias e serve uma vez. A tela não envia nada. Copie e guarde. Só entregue o código depois da aprovação da Naira e do Rodrigo.
+Pela tela: entre com a conta de administrador (o registro interno fica em `lab_operators`) e abra `#piloto`. Informe o nome e o WhatsApp do cliente em potencial e use **Gerar código**. O código vale 14 dias e serve uma vez. A tela não envia nada. Copie e guarde. Só entregue o código depois da aprovação da Naira e do Rodrigo.
 
 Pelo SQL Editor, a sessão não tem e-mail de login, então informe quem está fazendo:
 

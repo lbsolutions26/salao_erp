@@ -99,7 +99,7 @@ export function Pilot() {
   return (
     <section className="page">
       <h2>Acompanhamento do piloto</h2>
-      {isPilotMonitor(session?.email) ? <p><a href="#convites">Abrir o monitoramento dos convites</a></p> : null}
+      {isPilotMonitor(session?.email) ? <p><a href="#convites">Abrir o painel do administrador</a></p> : null}
       <p className="lede">
         Nada é enviado daqui. O código só sai para um cliente em potencial com aprovação da Naira e do Rodrigo.
         Quem converter do teste não paga implantação. A mensalidade é R$ 59, R$ 99 ou R$ 149.

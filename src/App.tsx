@@ -61,7 +61,7 @@ function Root() {
       document.title = !usingSupabase && business.name ? `Agendar · ${business.name}` : 'Agendar · studioevo.'
       return
     }
-    const page = hash === '#piloto' ? 'Acompanhamento' : hash === '#convites' ? 'Monitoramento' : NAV.find((item) => item.hash === hash)?.label
+    const page = hash === '#piloto' ? 'Acompanhamento' : hash === '#convites' ? 'Painel do administrador' : NAV.find((item) => item.hash === hash)?.label
     document.title = page ? `${page} · ${business.name}` : business.name || 'studioevo.'
   }, [hash, business.name, publicSlug, usingSupabase])
 
@@ -89,7 +89,7 @@ function Root() {
   const q = query.trim().toLowerCase()
   const results = q.length < 2 ? [] : clients.filter((client) => client.name.toLowerCase().includes(q) || client.phone.includes(query.trim()) || client.email.toLowerCase().includes(q)).slice(0, 6)
   const known = NAV.some((item) => item.hash === hash) || hash === '#piloto' || hash === '#convites'
-  const title = hash === '#piloto' ? 'Acompanhamento' : hash === '#convites' ? 'Monitoramento' : NAV.find((item) => item.hash === hash)?.label ?? 'Agenda'
+  const title = hash === '#piloto' ? 'Acompanhamento' : hash === '#convites' ? 'Painel do administrador' : NAV.find((item) => item.hash === hash)?.label ?? 'Agenda'
   const bookingHref = !usingSupabase ? '#agendar' : business.slug ? `#agendar/${business.slug}` : ''
 
   let page = <Calendar />
@@ -127,7 +127,7 @@ function Root() {
         </nav>
         {bookingHref ? <a className="side-link" href={bookingHref}>Página de agendamento</a> : <p className="side-link">O link público aparece depois do endereço do salão.</p>}
         {lab ? <a className="side-link" href="#piloto">Acompanhamento</a> : null}
-        {isPilotMonitor(session.email) ? <a className="side-link" href="#convites">Monitoramento</a> : null}
+        {isPilotMonitor(session.email) ? <a className="side-link" href="#convites">Painel do administrador</a> : null}
       </aside>
       <div className="main">
         <TrialBanner access={accessOf(business, usingSupabase)} whatsapp={labWhatsapp} salonName={business.name} />

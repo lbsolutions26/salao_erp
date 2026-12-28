@@ -667,7 +667,7 @@ export async function loadPilotMonitor() {
       },
     }
   } catch (error) {
-    return { error: error instanceof Error ? error.message : 'Não consegui ler o monitoramento', data: null as PilotMonitor | null }
+    return { error: error instanceof Error ? error.message : 'Não consegui ler o painel do administrador', data: null as PilotMonitor | null }
   }
 }
 

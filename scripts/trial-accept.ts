@@ -482,14 +482,14 @@ async function main() {
   await db.exec(`
     insert into public.app_users (email, password_hash, name, role)
     values
-      ('evolualab.gestao@gmail.com', crypt('${TEST_PASSWORD}', gen_salt('bf', 10)), 'Operação', 'operador'),
+      ('evolualab.gestao@gmail.com', crypt('${TEST_PASSWORD}', gen_salt('bf', 10)), 'Administração', 'operador'),
       ('outro@evolua.test', crypt('${TEST_PASSWORD}', gen_salt('bf', 10)), 'Outro', 'operador');
   `)
   const tokenOps = String(asDoc((await one(`select public.app_login('evolualab.gestao@gmail.com', '${TEST_PASSWORD}') as doc`)).doc).token)
   const tokenOther = String(asDoc((await one(`select public.app_login('outro@evolua.test', '${TEST_PASSWORD}') as doc`)).doc).token)
   await expectFail('monitor sessão curta', 'anon', null, `select public.app_monitor_pilot('curto')`, /Sessão inválida/)
   await expectFail('monitor salão', 'anon', null, `select public.app_monitor_pilot('${tokenA}')`, /Sem permissão/)
-  await expectFail('monitor outro operador', 'anon', null, `select public.app_monitor_pilot('${tokenOther}')`, /Sem permissão/)
+  await expectFail('monitor outra conta', 'anon', null, `select public.app_monitor_pilot('${tokenOther}')`, /Sem permissão/)
   await expectFail('monitor leitura direta', 'anon', null, 'select * from public.trial_invites', /permission denied/)
   const policyCount = Number((await one(`
     select count(*)::int as n
@@ -516,7 +516,7 @@ async function main() {
   assert(businesses.some((row) => row.created_at), 'monitor salão recente', JSON.stringify(businesses))
   const definer = await one(`select prosecdef from pg_proc where proname = 'app_monitor_pilot'`)
   assert(definer.prosecdef === true, 'monitor security definer')
-  pass('monitoramento só abre para evolualab.gestao@gmail.com')
+  pass('painel do administrador só abre para evolualab.gestao@gmail.com')
 
   await db.exec(`update public.lab_settings set whatsapp = '' where id = 1`)
   const emptyWa = String((await one(`select public.evolua_whatsapp() as phone`)).phone)

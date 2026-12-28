@@ -23,6 +23,11 @@ function daysLabel(value: number | null) {
   return `${value} dias`
 }
 
+function accountRoleLabel(role: string) {
+  if (role === 'operador') return 'Administrador'
+  return role
+}
+
 export function Monitor() {
   const [data, setData] = useState<PilotMonitor | null>(null)
   const [error, setError] = useState('')
@@ -44,7 +49,7 @@ export function Monitor() {
   if (loading) {
     return (
       <section className="page">
-        <h2>Monitoramento</h2>
+        <h2>Painel do administrador</h2>
         <p>Carregando os convites…</p>
       </section>
     )
@@ -53,8 +58,8 @@ export function Monitor() {
   if (error || !data) {
     return (
       <section className="page narrow">
-        <h2>Monitoramento</h2>
-        <p className="warn">{error || 'Não consegui ler o monitoramento.'}</p>
+        <h2>Painel do administrador</h2>
+        <p className="warn">{error || 'Não consegui ler o painel do administrador.'}</p>
         <a className="btn" href="#agenda">Voltar</a>
       </section>
     )
@@ -62,7 +67,7 @@ export function Monitor() {
 
   return (
     <section className="page">
-      <h2>Monitoramento dos convites</h2>
+      <h2>Painel do administrador</h2>
       <p className="lede">
         A lista é lida ao abrir a página. A linha destacada é um teste com 5 dias ou menos,
         ou o aviso do dia 25 e do dia 29.
@@ -150,7 +155,7 @@ export function Monitor() {
                 <tr key={`${row.email}-${row.created_at}`}>
                   <td>{row.name || '—'}</td>
                   <td>{row.email}</td>
-                  <td>{row.role}</td>
+                  <td>{accountRoleLabel(row.role)}</td>
                   <td>{row.business_name || '—'}</td>
                   <td>{whenLabel(row.created_at)}</td>
                 </tr>
