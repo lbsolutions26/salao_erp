@@ -5,7 +5,7 @@ import { accessRoleLabel, fmtMin } from '../format'
 import { loadLogoFile, type LogoSource } from '../logo'
 import { clearSupabaseConfig, saveSupabaseConfig } from '../supabase'
 import { useStore } from '../store'
-import { slugOk } from '../trial'
+import { showsSupabaseDevSections, slugOk } from '../trial'
 
 export function Settings() {
   const { business, session, setBusiness, setSessionName, restoreDemo, startBlank, logout, usingSupabase, supabaseUrl, readOnly, changePassword } = useStore()
@@ -71,6 +71,7 @@ export function Settings() {
   }
 
   const publicHash = !usingSupabase ? '#agendar' : business.slug ? `#agendar/${business.slug}` : ''
+  const showSupabaseDev = showsSupabaseDevSections(session?.email, business.slug)
 
   async function copyLink() {
     if (!publicHash) {
@@ -183,57 +184,63 @@ export function Settings() {
       ) : null}
       <h2>Acesso ao salão</h2>
       <AccessPanel />
-      <h2>Supabase</h2>
-      <p className="lede">
-        {usingSupabase
-          ? `Este salão grava no Supabase (${supabaseUrl}). A chave anon é pública. Cada leitura e gravação confere o token da sessão no banco.`
-          : 'A agenda ainda está neste navegador. Crie um projeto no Supabase, execute o arquivo supabase/migrations/20261207180000_init.sql no SQL Editor e cole a URL e a chave anon.'}
-      </p>
-      <div className="stack">
-        <label className="field"><span>URL do projeto</span><input value={sbUrl} onChange={(e) => setSbUrl(e.target.value)} placeholder="https://xxxx.supabase.co" /></label>
-        <label className="field"><span>Chave anon</span><input value={sbKey} onChange={(e) => setSbKey(e.target.value)} placeholder={usingSupabase ? 'Cole para trocar' : 'eyJ...'} /></label>
-        <div className="row">
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => {
-              const url = sbUrl.trim()
-              const key = sbKey.trim()
-              if (!url.startsWith('https://') || !key) {
-                setError('Informe a URL https do projeto e a chave anon.')
-                return
-              }
-              saveSupabaseConfig(url, key)
-              location.reload()
-            }}
-          >
-            Conectar
-          </button>
-          {usingSupabase ? (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                if (confirm('Desconectar este navegador do Supabase? Os dados continuam no projeto.')) {
-                  clearSupabaseConfig()
+      {showSupabaseDev ? (
+        <>
+          <h2>Supabase</h2>
+          <p className="lede">
+            {usingSupabase
+              ? `Este salão grava no Supabase (${supabaseUrl}). A chave anon é pública. Cada leitura e gravação confere o token da sessão no banco.`
+              : 'A agenda ainda está neste navegador. Crie um projeto no Supabase, execute o arquivo supabase/migrations/20261207180000_init.sql no SQL Editor e cole a URL e a chave anon.'}
+          </p>
+          <div className="stack">
+            <label className="field"><span>URL do projeto</span><input value={sbUrl} onChange={(e) => setSbUrl(e.target.value)} placeholder="https://xxxx.supabase.co" /></label>
+            <label className="field"><span>Chave anon</span><input value={sbKey} onChange={(e) => setSbKey(e.target.value)} placeholder={usingSupabase ? 'Cole para trocar' : 'eyJ...'} /></label>
+            <div className="row">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  const url = sbUrl.trim()
+                  const key = sbKey.trim()
+                  if (!url.startsWith('https://') || !key) {
+                    setError('Informe a URL https do projeto e a chave anon.')
+                    return
+                  }
+                  saveSupabaseConfig(url, key)
                   location.reload()
-                }
-              }}
-            >
-              Desconectar
-            </button>
-          ) : null}
-        </div>
-      </div>
-      <h2>{usingSupabase ? 'Dados no Supabase' : 'Dados neste navegador'}</h2>
-      <p className="lede">
-        {usingSupabase
-          ? 'Restaurar a demonstração substitui o salão inteiro nesse projeto.'
-          : 'Agenda, clientes e vendas ficam salvos só neste computador até você conectar o Supabase. Na primeira conexão, o que está aqui sobe para o banco se o salão de lá ainda estiver vazio.'}
-      </p>
+                }}
+              >
+                Conectar
+              </button>
+              {usingSupabase ? (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    if (confirm('Desconectar este navegador do Supabase? Os dados continuam no projeto.')) {
+                      clearSupabaseConfig()
+                      location.reload()
+                    }
+                  }}
+                >
+                  Desconectar
+                </button>
+              ) : null}
+            </div>
+          </div>
+          <h2>{usingSupabase ? 'Dados no Supabase' : 'Dados neste navegador'}</h2>
+          <p className="lede">
+            {usingSupabase
+              ? 'Restaurar a demonstração substitui o salão inteiro nesse projeto.'
+              : 'Agenda, clientes e vendas ficam salvos só neste computador até você conectar o Supabase. Na primeira conexão, o que está aqui sobe para o banco se o salão de lá ainda estiver vazio.'}
+          </p>
+          <div className="row">
+            <button type="button" className="btn" data-write="" onClick={() => { if (confirm('Voltar para a demonstração do Lume Studio? O que você alterou neste navegador será substituído.')) restoreDemo() }}>Restaurar demonstração</button>
+            <button type="button" className="btn danger" data-write="" onClick={() => { if (confirm('Apagar clientes, agenda e vendas e começar com o salão vazio?')) startBlank() }}>Começar do zero</button>
+          </div>
+        </>
+      ) : null}
       <div className="row">
-        <button type="button" className="btn" data-write="" onClick={() => { if (confirm('Voltar para a demonstração do Lume Studio? O que você alterou neste navegador será substituído.')) restoreDemo() }}>Restaurar demonstração</button>
-        <button type="button" className="btn danger" data-write="" onClick={() => { if (confirm('Apagar clientes, agenda e vendas e começar com o salão vazio?')) startBlank() }}>Começar do zero</button>
         <button type="button" className="btn" onClick={() => { logout(); location.hash = '#agenda' }}>Sair</button>
       </div>
     </section>

@@ -68,6 +68,18 @@ export function slugOk(slug: string) {
   return slug.length >= 3 && slug.length <= 48 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
 }
 
+export const DEMO_SALON_SLUG = 'studio-demo-evolua'
+
+export const PILOT_MONITOR_EMAIL = 'evolualab.gestao@gmail.com'
+
+export function isPilotMonitor(email: string | null | undefined) {
+  return (email ?? '').trim().toLowerCase() === PILOT_MONITOR_EMAIL
+}
+
+export function showsSupabaseDevSections(email: string | null | undefined, slug: string | null | undefined) {
+  return isPilotMonitor(email) || (slug ?? '').trim().toLowerCase() === DEMO_SALON_SLUG
+}
+
 export function trialDaysLeft(endsAt: string, now = new Date()) {
   const fmt = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo',

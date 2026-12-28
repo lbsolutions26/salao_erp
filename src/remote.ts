@@ -584,11 +584,7 @@ export async function loadOpenTrialInvites() {
   }
 }
 
-export const PILOT_MONITOR_EMAIL = 'evolualab.gestao@gmail.com'
-
-export function isPilotMonitor(email: string | null | undefined) {
-  return (email ?? '').trim().toLowerCase() === PILOT_MONITOR_EMAIL
-}
+export { PILOT_MONITOR_EMAIL, isPilotMonitor } from './trial'
 
 export type PilotInviteRow = {
   prospect_name: string

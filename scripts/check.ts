@@ -1,5 +1,5 @@
 import { addDays, parseMin, ymd } from '../src/format.ts'
-import { FIRST_BATCH, FOUNDER_PRICE_CENTS, accessOf, bookingSlug, formatCents, isFirstBatchSalon, needsOwnerSetup, planForSalon, slugOk, slugify, trialBannerText, trialDaysLeft } from '../src/trial.ts'
+import { FIRST_BATCH, FOUNDER_PRICE_CENTS, accessOf, bookingSlug, formatCents, isFirstBatchSalon, isPilotMonitor, needsOwnerSetup, planForSalon, showsSupabaseDevSections, slugOk, slugify, trialBannerText, trialDaysLeft } from '../src/trial.ts'
 import { clampPan, logoBox, logoClearsRadius, logoFitZoom, LOGO_SLOT_RADIUS } from '../src/logo.ts'
 import { availableSlots, clashes, layoutLanes, overlaps } from '../src/logic.ts'
 import { commissionFor, priceFor } from '../src/money.ts'
@@ -141,5 +141,14 @@ assert(!common.founder && common.cents === 5900 && common.label === 'Mensal R$ 5
 assert(formatCents(4900) === 'R$ 49,00' && formatCents(9900) === 'R$ 99,00' && formatCents(14900) === 'R$ 149,00' && formatCents(null) === '—', 'preço formatado')
 assert(needsOwnerSetup({ usingSupabase: true, email: 'a@salao.com', members: [{ email: 'a@salao.com', role: 'owner' }], business: { status: 'trial', slug: '', name: 'Meu salão' } }), 'dono novo completa o salão')
 assert(!needsOwnerSetup({ usingSupabase: true, email: 'b@salao.com', members: [{ email: 'b@salao.com', role: 'employee' }], business: { status: 'trial', slug: '', name: 'Meu salão' } }), 'equipe não passa pelo cadastro do dono')
+assert(isPilotMonitor('  EvoluaLab.Gestao@gmail.com '), 'administrador do piloto')
+assert(!isPilotMonitor('outro@evolua.test') && !isPilotMonitor(''), 'outras contas não são o administrador')
+assert(showsSupabaseDevSections('cliente@salao.com', 'studio-demo-evolua'), 'salão demo vê as seções do Supabase')
+assert(showsSupabaseDevSections('cliente@salao.com', ' Studio-Demo-Evolua '), 'slug do demo ignora caixa e espaço')
+assert(showsSupabaseDevSections('evolualab.gestao@gmail.com', 'salao-piloto'), 'administrador vê as seções em qualquer salão')
+assert(!showsSupabaseDevSections('cliente@salao.com', 'salao-piloto'), 'piloto não vê as seções do Supabase')
+assert(!showsSupabaseDevSections('cliente@salao.com', 'studio-bella-demo'), 'outro slug de demonstração não libera')
+assert(!showsSupabaseDevSections('cliente@salao.com', ''), 'salão sem endereço não vê as seções')
+assert(!showsSupabaseDevSections(null, null), 'sem sessão não vê as seções')
 
 console.log('ok')
