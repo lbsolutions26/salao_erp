@@ -1,4 +1,6 @@
+import { evolutionSendRequest, handleWhatsappTest, WHATSAPP_TEST_NUMBER, WHATSAPP_TEST_SALON_SLUG } from '../supabase/functions/whatsapp-teste/handler.ts'
 import { addDays, parseMin, ymd } from '../src/format.ts'
+import { WHATSAPP_TEST_SERVER, whatsappTestEnabled } from '../src/whatsappTest.ts'
 import { FIRST_BATCH, FOUNDER_PRICE_CENTS, accessOf, bookingSlug, formatCents, isFirstBatchSalon, isPilotMonitor, needsOwnerSetup, planForSalon, showsSupabaseDevSections, slugOk, slugify, trialBannerText, trialDaysLeft } from '../src/trial.ts'
 import { clampPan, logoBox, logoClearsRadius, logoFitZoom, LOGO_SLOT_RADIUS } from '../src/logo.ts'
 import { availableSlots, clashes, layoutLanes, overlaps } from '../src/logic.ts'
@@ -150,5 +152,97 @@ assert(!showsSupabaseDevSections('cliente@salao.com', 'salao-piloto'), 'piloto n
 assert(!showsSupabaseDevSections('cliente@salao.com', 'studio-bella-demo'), 'outro slug de demonstração não libera')
 assert(!showsSupabaseDevSections('cliente@salao.com', ''), 'salão sem endereço não vê as seções')
 assert(!showsSupabaseDevSections(null, null), 'sem sessão não vê as seções')
+
+assert(WHATSAPP_TEST_SALON_SLUG === 'studio-demo-evolua', 'slug fixo do teste')
+assert(whatsappTestEnabled('studio-demo-evolua'), 'botão só no salão demo')
+assert(whatsappTestEnabled(' Studio-Demo-Evolua '), 'slug do teste ignora caixa e espaço')
+assert(!whatsappTestEnabled('studio-bella-demo'), 'outro salão não ganha o teste')
+assert(!whatsappTestEnabled('salao-piloto') && !whatsappTestEnabled('') && !whatsappTestEnabled(null), 'sem slug não ganha o teste')
+assert(WHATSAPP_TEST_SERVER === 'http://127.0.0.1:8791', 'o teste fala só com o localhost')
+assert(WHATSAPP_TEST_NUMBER === '5551984806854', 'destinatário fixo do teste')
+
+const outgoing = evolutionSendRequest(
+  {
+    evolutionBaseUrl: 'http://127.0.0.1:8080/',
+    evolutionInstance: 'studioevo-teste',
+    evolutionApiKey: 'chave-local',
+    supabaseUrl: 'http://banco.local',
+    supabaseAnonKey: 'anon',
+  },
+  '  oi Rodrigo  ',
+)
+assert(outgoing.url === 'http://127.0.0.1:8080/message/sendText/studioevo-teste', 'url da instância local')
+const outgoingBody = JSON.parse(outgoing.body) as { number: string; text: string }
+assert(outgoingBody.number === '5551984806854' && outgoingBody.text === 'oi Rodrigo', 'corpo sem telefone escolhido pelo cliente')
+assert(!('phone' in outgoingBody), 'o corpo não aceita outro campo de telefone')
+
+const testConfig = {
+  evolutionBaseUrl: 'http://127.0.0.1:8080',
+  evolutionInstance: 'studioevo-teste',
+  evolutionApiKey: 'chave-local',
+  supabaseUrl: 'http://banco.local',
+  supabaseAnonKey: 'anon',
+}
+const calls: string[] = []
+const demoFetch = async (input: string, init?: RequestInit) => {
+  calls.push(`${init?.method || 'GET'} ${input} ${init?.body || ''}`)
+  if (input.endsWith('/rpc/app_whatsapp_teste_autorizar')) {
+    return new Response(JSON.stringify({ business_id: '11111111-1111-1111-1111-111111111111', user_id: '22222222-2222-2222-2222-222222222222' }), { status: 200 })
+  }
+  if (input.includes('/message/sendText/')) {
+    return new Response(JSON.stringify({ key: { id: 'msg' } }), { status: 201 })
+  }
+  if (input.endsWith('/rpc/app_whatsapp_teste_registrar')) {
+    return new Response(JSON.stringify({ id: 'log' }), { status: 200 })
+  }
+  return new Response('inesperado', { status: 500 })
+}
+const sent = await handleWhatsappTest(
+  new Request('http://127.0.0.1:8791/enviar', {
+    method: 'POST',
+    headers: { origin: 'https://studioevo-erp.vercel.app', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      token: 'a'.repeat(64),
+      noticeRef: 'aviso-1',
+      noticeTitle: 'Aniversário',
+      message: 'Oi do teste',
+      number: '5500000000000',
+    }),
+  }),
+  { config: testConfig, fetchImpl: demoFetch },
+)
+const sentBody = await sent.json() as { ok: boolean }
+assert(sent.status === 200 && sentBody.ok, 'envio do demo passa pela função')
+assert(sent.headers.get('access-control-allow-origin') === 'https://studioevo-erp.vercel.app', 'o site publicado pode chamar o localhost')
+const evolutionCall = calls.find((call) => call.includes('/message/sendText/')) || ''
+assert(evolutionCall.includes('"number":"5551984806854"') && !evolutionCall.includes('5500000000000'), 'telefone do pedido é ignorado')
+
+calls.length = 0
+const otherFetch = async (input: string) => {
+  calls.push(input)
+  if (input.endsWith('/rpc/app_whatsapp_teste_autorizar')) {
+    return new Response(JSON.stringify({ message: 'Este teste só existe no salão demo' }), { status: 400 })
+  }
+  return new Response('não devia', { status: 500 })
+}
+const blocked = await handleWhatsappTest(
+  new Request('http://127.0.0.1:8791/enviar', {
+    method: 'POST',
+    body: JSON.stringify({ token: 'b'.repeat(64), noticeRef: 'aviso-2', noticeTitle: 'Retorno', message: 'não' }),
+  }),
+  { config: testConfig, fetchImpl: otherFetch },
+)
+assert(blocked.status === 403, 'outro salão não envia')
+assert(!calls.some((call) => call.includes('/message/sendText/')), 'outro salão não chega na Evolution')
+
+const foreign = await handleWhatsappTest(
+  new Request('http://127.0.0.1:8791/enviar', {
+    method: 'POST',
+    headers: { origin: 'https://exemplo.invalid' },
+    body: JSON.stringify({ token: 'c'.repeat(64), noticeRef: 'aviso-3', noticeTitle: 'Sumiu', message: 'não' }),
+  }),
+  { config: testConfig, fetchImpl: otherFetch },
+)
+assert(foreign.status === 403, 'origem de fora não chama o teste')
 
 console.log('ok')

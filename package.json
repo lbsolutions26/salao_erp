@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "check": "tsx scripts/check.ts",
+    "whatsapp:teste": "tsx scripts/whatsapp-teste-server.ts",
     "test:trial": "tsx scripts/trial-accept.ts"
   },
   "dependencies": {

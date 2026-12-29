@@ -1,10 +1,16 @@
-import { dueNotices } from '../crm'
+import { useState } from 'react'
+import { dueNotices, type Notice } from '../crm'
 import { mailLink, todayStr, waLink } from '../format'
+import { readAppToken } from '../supabase'
 import { useStore } from '../store'
 import type { CrmSettings } from '../types'
+import { WHATSAPP_TEST_SERVER, whatsappTestEnabled } from '../whatsappTest'
 
 export function Marketing() {
   const { clients, services, appointments, business, crm, outreach, loyalty, setCrm, setLoyalty, markReached, readOnly } = useStore()
+  const showWhatsappTest = whatsappTestEnabled(business.slug)
+  const [testNote, setTestNote] = useState<Record<string, string>>({})
+  const [testBusy, setTestBusy] = useState('')
   const notices = dueNotices({
     today: todayStr(),
     company: business.name,
@@ -19,11 +25,40 @@ export function Marketing() {
     setCrm(next)
   }
 
+  async function sendWhatsappTest(notice: Notice) {
+    setTestBusy(notice.ref)
+    setTestNote((prev) => ({ ...prev, [notice.ref]: 'Enviando…' }))
+    try {
+      const response = await fetch(`${WHATSAPP_TEST_SERVER}/enviar`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          token: readAppToken(),
+          noticeRef: notice.ref,
+          noticeTitle: notice.title,
+          message: notice.message,
+        }),
+      })
+      const data = (await response.json()) as { ok?: boolean; error?: string }
+      setTestNote((prev) => ({
+        ...prev,
+        [notice.ref]: data.ok ? 'Enviado ao número de teste.' : data.error || 'O teste não aceitou o envio.',
+      }))
+    } catch {
+      setTestNote((prev) => ({ ...prev, [notice.ref]: 'O teste local não está no ar neste computador.' }))
+    } finally {
+      setTestBusy('')
+    }
+  }
+
   return (
     <section className="page narrow">
       <p className="lede">
         Avisos de aniversário, de retorno, de quem sumiu e de horário para hoje e amanhã. O WhatsApp e o e-mail abrem com a mensagem pronta. O envio sai do seu celular ou do seu programa de e-mail. Os pontos de fidelidade também ficam aqui.
       </p>
+      {showWhatsappTest ? (
+        <p className="hint">WhatsApp (teste) manda o texto deste aviso para o celular de teste, pela Evolution API deste computador.</p>
+      ) : null}
       <h2>Para falar hoje</h2>
       {notices.length === 0 ? <p className="empty">Nenhum aviso agora.</p> : null}
       <div className="doc-rows">
@@ -70,6 +105,16 @@ export function Marketing() {
                 >
                   E-mail
                 </a>
+                {showWhatsappTest ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={testBusy === notice.ref}
+                    onClick={() => void sendWhatsappTest(notice)}
+                  >
+                    WhatsApp (teste)
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn"
@@ -79,6 +124,7 @@ export function Marketing() {
                   Já avisei
                 </button>
               </div>
+              {showWhatsappTest && testNote[notice.ref] ? <small>{testNote[notice.ref]}</small> : null}
             </article>
           )
         })}
