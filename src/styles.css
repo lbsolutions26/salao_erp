@@ -510,3 +510,10 @@ textarea.doc-text { min-height: 180px; }
   background: #fff; border-bottom: 1px solid var(--line);
 }
 .book-card .name-lockup h1 { margin: 0; }
+.wa-qr { width: 220px; height: 220px; background: #fff; border-radius: 12px; }
+.wa-thread { display: flex; flex-direction: column; gap: 8px; }
+.wa-thread article {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
+}
+.wa-thread small { color: var(--muted); }
+.wa-thread p { white-space: pre-wrap; margin: 4px 0 0; }

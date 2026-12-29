@@ -1,6 +1,6 @@
-import { evolutionSendRequest, handleWhatsappTest, WHATSAPP_TEST_NUMBER, WHATSAPP_TEST_SALON_SLUG } from '../supabase/functions/whatsapp-teste/handler.ts'
+import { destinationNumber, evolutionSendRequest, handleWhatsappTest, instanceNameFor, WHATSAPP_TEST_NUMBER, WHATSAPP_TEST_SALON_SLUG, WHATSAPP_UNAVAILABLE as HANDLER_UNAVAILABLE } from '../supabase/functions/whatsapp-teste/handler.ts'
 import { addDays, parseMin, ymd } from '../src/format.ts'
-import { WHATSAPP_TEST_SERVER, whatsappTestEnabled } from '../src/whatsappTest.ts'
+import { fillWhatsappTemplate, nextVisitFields, WHATSAPP_SERVER, WHATSAPP_UNAVAILABLE, whatsappCanManage } from '../src/whatsapp.ts'
 import { FIRST_BATCH, FOUNDER_PRICE_CENTS, accessOf, bookingSlug, formatCents, isFirstBatchSalon, isPilotMonitor, needsOwnerSetup, planForSalon, showsSupabaseDevSections, slugOk, slugify, trialBannerText, trialDaysLeft } from '../src/trial.ts'
 import { clampPan, logoBox, logoClearsRadius, logoFitZoom, LOGO_SLOT_RADIUS } from '../src/logo.ts'
 import { availableSlots, clashes, layoutLanes, overlaps } from '../src/logic.ts'
@@ -154,50 +154,71 @@ assert(!showsSupabaseDevSections('cliente@salao.com', ''), 'salão sem endereço
 assert(!showsSupabaseDevSections(null, null), 'sem sessão não vê as seções')
 
 assert(WHATSAPP_TEST_SALON_SLUG === 'studio-demo-evolua', 'slug fixo do teste')
-assert(whatsappTestEnabled('studio-demo-evolua'), 'botão só no salão demo')
-assert(whatsappTestEnabled(' Studio-Demo-Evolua '), 'slug do teste ignora caixa e espaço')
-assert(!whatsappTestEnabled('studio-bella-demo'), 'outro salão não ganha o teste')
-assert(!whatsappTestEnabled('salao-piloto') && !whatsappTestEnabled('') && !whatsappTestEnabled(null), 'sem slug não ganha o teste')
-assert(WHATSAPP_TEST_SERVER === 'http://127.0.0.1:8791', 'o teste fala só com o localhost')
+assert(WHATSAPP_SERVER === 'http://127.0.0.1:8791', 'o WhatsApp fala só com o localhost')
 assert(WHATSAPP_TEST_NUMBER === '5551984806854', 'destinatário fixo do teste')
+assert(WHATSAPP_UNAVAILABLE === HANDLER_UNAVAILABLE, 'a frase de indisponível é a mesma')
+assert(whatsappCanManage(false, 'a@salao.com', []), 'sem Supabase a pessoa do salão administra')
+assert(whatsappCanManage(true, 'Dono@Salao.com', [{ email: 'dono@salao.com', role: 'owner' }]), 'dono administra')
+assert(whatsappCanManage(true, 'socio@salao.com', [{ email: 'socio@salao.com', role: 'partner' }]), 'sócio administra')
+assert(!whatsappCanManage(true, 'emp@salao.com', [{ email: 'emp@salao.com', role: 'employee' }]), 'empregado não administra')
+assert(!whatsappCanManage(true, 'fora@salao.com', [{ email: 'dono@salao.com', role: 'owner' }]), 'quem não é do salão não administra')
 
-const outgoing = evolutionSendRequest(
-  {
-    evolutionBaseUrl: 'http://127.0.0.1:8080/',
-    evolutionInstance: 'studioevo-teste',
-    evolutionApiKey: 'chave-local',
-    supabaseUrl: 'http://banco.local',
-    supabaseAnonKey: 'anon',
-  },
-  '  oi Rodrigo  ',
-)
-assert(outgoing.url === 'http://127.0.0.1:8080/message/sendText/studioevo-teste', 'url da instância local')
-const outgoingBody = JSON.parse(outgoing.body) as { number: string; text: string }
-assert(outgoingBody.number === '5551984806854' && outgoingBody.text === 'oi Rodrigo', 'corpo sem telefone escolhido pelo cliente')
-assert(!('phone' in outgoingBody), 'o corpo não aceita outro campo de telefone')
+const demoBusiness = '11111111-1111-4111-8111-111111111111'
+const realBusiness = '22222222-2222-4222-8222-222222222222'
+const demoInstance = instanceNameFor(demoBusiness, 'studio-demo-evolua', 'studioevo-teste')
+const realInstance = instanceNameFor(realBusiness, 'salao-real', 'studioevo-teste')
+assert(demoInstance === 'studioevo-teste', 'demo fica na instância de teste')
+assert(realInstance === 'sevo-22222222222242228222222222222222' && realInstance !== demoInstance, 'salão real ganha instância própria')
+assert(destinationNumber(' Studio-Demo-Evolua ', '11988887777') === '5551984806854', 'demo ignora o telefone da ficha')
+assert(destinationNumber('salao-real', '(11) 98888-7777') === '5511988887777', 'salão real usa o telefone da ficha')
 
 const testConfig = {
-  evolutionBaseUrl: 'http://127.0.0.1:8080',
+  evolutionBaseUrl: 'http://127.0.0.1:8080/',
   evolutionInstance: 'studioevo-teste',
   evolutionApiKey: 'chave-local',
   supabaseUrl: 'http://banco.local',
   supabaseAnonKey: 'anon',
 }
+const outgoing = evolutionSendRequest(testConfig, demoBusiness, 'studio-demo-evolua', '11988887777', '  oi Rodrigo  ')
+assert(outgoing.url === 'http://127.0.0.1:8080/message/sendText/studioevo-teste', 'url da instância local')
+const outgoingBody = JSON.parse(outgoing.body) as { number: string; text: string }
+assert(outgoingBody.number === '5551984806854' && outgoingBody.text === 'oi Rodrigo', 'corpo sem telefone escolhido pelo cliente')
+assert(!('phone' in outgoingBody), 'o corpo não aceita outro campo de telefone')
+const realOutgoing = evolutionSendRequest(testConfig, realBusiness, 'salao-real', '11988887777', 'oi')
+assert(realOutgoing.url.endsWith('/message/sendText/sevo-22222222222242228222222222222222'), 'salão real não usa a instância de teste')
+assert(JSON.parse(realOutgoing.body).number === '5511988887777', 'salão real manda para o cliente')
+
+const fields = nextVisitFields('Ana Souza', 'c1', [
+  { clientId: 'c1', date: '2020-01-01', start: '09:00', status: 'booked', serviceId: 's1' },
+  { clientId: 'c1', date: '2026-12-30', start: '15:00', status: 'cancelled', serviceId: 's1' },
+  { clientId: 'c2', date: '2026-12-30', start: '10:00', status: 'booked', serviceId: 's1' },
+  { clientId: 'c1', date: '2026-12-30', start: '16:00', status: 'booked', serviceId: 's1' },
+  { clientId: 'c1', date: '2026-12-31', start: '11:30', status: 'confirmed', serviceId: 's2' },
+], [
+  { id: 's1', name: 'Corte' },
+  { id: 's2', name: 'Cor' },
+], new Date(2026, 11, 29, 12, 0))
+assert(fields.nome === 'Ana' && fields.hora === '16:00' && fields.servico === 'Corte' && fields.data.includes('30'), 'próximo horário preenche o modelo')
+const filled = fillWhatsappTemplate('Oi {nome}, {servico} {data} às {hora}.', fields)
+assert(filled.includes('Ana') && filled.includes('Corte') && filled.includes('16:00') && !filled.includes('{servico}'), 'variáveis do modelo')
+
 const calls: string[] = []
+function authBody(slug: string, businessId: string, canManage = true) {
+  return JSON.stringify({
+    business_id: businessId,
+    user_id: '33333333-3333-4333-8333-333333333333',
+    slug,
+    can_manage: canManage,
+    instance_name: 'sevo-hack',
+  })
+}
 const demoFetch = async (input: string, init?: RequestInit) => {
   calls.push(`${init?.method || 'GET'} ${input} ${init?.body || ''}`)
-  if (input.endsWith('/rpc/app_whatsapp_teste_autorizar')) {
-    return new Response(JSON.stringify({ business_id: '11111111-1111-1111-1111-111111111111', user_id: '22222222-2222-2222-2222-222222222222' }), { status: 200 })
-  }
-  if (input.includes('/instance/connectionState/')) {
-    return new Response(JSON.stringify({ instance: { state: 'open' } }), { status: 200 })
-  }
-  if (input.includes('/message/sendText/')) {
-    return new Response(JSON.stringify({ key: { id: 'msg' } }), { status: 201 })
-  }
-  if (input.endsWith('/rpc/app_whatsapp_teste_registrar')) {
-    return new Response(JSON.stringify({ id: 'log' }), { status: 200 })
-  }
+  if (input.endsWith('/rpc/app_whatsapp_autorizar')) return new Response(authBody('studio-demo-evolua', demoBusiness), { status: 200 })
+  if (input.endsWith('/rpc/app_whatsapp_destino')) return new Response(JSON.stringify({ client_id: 'cli-1', name: 'Ana', phone: '11988887777' }), { status: 200 })
+  if (input.includes('/instance/connectionState/')) return new Response(JSON.stringify({ instance: { state: 'open' } }), { status: 200 })
+  if (input.includes('/message/sendText/')) return new Response(JSON.stringify({ key: { id: 'msg' } }), { status: 201 })
+  if (input.endsWith('/rpc/app_whatsapp_registrar')) return new Response(JSON.stringify({ id: 'log' }), { status: 200 })
   return new Response('inesperado', { status: 500 })
 }
 const sent = await handleWhatsappTest(
@@ -206,8 +227,7 @@ const sent = await handleWhatsappTest(
     headers: { origin: 'https://studioevo-erp.vercel.app', 'content-type': 'application/json' },
     body: JSON.stringify({
       token: 'a'.repeat(64),
-      noticeRef: 'aviso-1',
-      noticeTitle: 'Aniversário',
+      clientId: 'cli-1',
       message: 'Oi do teste',
       number: '5500000000000',
     }),
@@ -218,60 +238,113 @@ const sentBody = await sent.json() as { ok: boolean }
 assert(sent.status === 200 && sentBody.ok, 'envio do demo passa pela função')
 assert(sent.headers.get('access-control-allow-origin') === 'https://studioevo-erp.vercel.app', 'o site publicado pode chamar o localhost')
 const evolutionCall = calls.find((call) => call.includes('/message/sendText/')) || ''
-assert(evolutionCall.includes('"number":"5551984806854"') && !evolutionCall.includes('5500000000000'), 'telefone do pedido é ignorado')
+assert(evolutionCall.includes('/message/sendText/studioevo-teste') && evolutionCall.includes('"number":"5551984806854"') && !evolutionCall.includes('5500000000000') && !evolutionCall.includes('5511988887777'), 'demo ignora ficha e pedido')
+assert(calls.some((call) => call.includes('/rpc/app_whatsapp_registrar') && call.includes('"p_client_id":"cli-1"') && call.includes('"p_status":"enviada"')), 'o envio entra no histórico')
+
+calls.length = 0
+const realFetch = async (input: string, init?: RequestInit) => {
+  calls.push(`${init?.method || 'GET'} ${input} ${init?.body || ''}`)
+  if (input.endsWith('/rpc/app_whatsapp_autorizar')) return new Response(authBody('salao-real', realBusiness), { status: 200 })
+  if (input.endsWith('/rpc/app_whatsapp_destino')) return new Response(JSON.stringify({ client_id: 'cli-real', phone: '11977776666' }), { status: 200 })
+  if (input.includes('/instance/connectionState/')) return new Response(JSON.stringify({ instance: { state: 'open' } }), { status: 200 })
+  if (input.includes('/message/sendText/')) return new Response(JSON.stringify({ key: { id: 'msg' } }), { status: 201 })
+  if (input.endsWith('/rpc/app_whatsapp_registrar')) return new Response(JSON.stringify({ id: 'log' }), { status: 200 })
+  return new Response('inesperado', { status: 500 })
+}
+const realSent = await handleWhatsappTest(
+  new Request('http://127.0.0.1:8791/enviar', {
+    method: 'POST',
+    headers: { origin: 'http://127.0.0.1:5173', 'content-type': 'application/json' },
+    body: JSON.stringify({ token: 'e'.repeat(64), clientId: 'cli-real', message: 'oi real', number: '5500000000000' }),
+  }),
+  { config: testConfig, fetchImpl: realFetch },
+)
+assert(realSent.status === 200 && (await realSent.json() as { ok: boolean }).ok, 'salão real envia')
+const realCall = calls.find((call) => call.includes('/message/sendText/')) || ''
+assert(realCall.includes('/message/sendText/sevo-22222222222242228222222222222222') && realCall.includes('"number":"5511977776666"') && !realCall.includes('studioevo-teste') && !realCall.includes('5500000000000'), 'salão real não herda o número de teste')
 
 calls.length = 0
 const otherFetch = async (input: string) => {
   calls.push(input)
-  if (input.endsWith('/rpc/app_whatsapp_teste_autorizar')) {
-    return new Response(JSON.stringify({ message: 'Este teste só existe no salão demo' }), { status: 400 })
+  if (input.endsWith('/rpc/app_whatsapp_autorizar')) {
+    return new Response(JSON.stringify({ message: 'Sessão inválida' }), { status: 400 })
   }
   return new Response('não devia', { status: 500 })
 }
 const blocked = await handleWhatsappTest(
   new Request('http://127.0.0.1:8791/enviar', {
     method: 'POST',
-    body: JSON.stringify({ token: 'b'.repeat(64), noticeRef: 'aviso-2', noticeTitle: 'Retorno', message: 'não' }),
+    body: JSON.stringify({ token: 'b'.repeat(64), clientId: 'cli-2', message: 'não' }),
   }),
   { config: testConfig, fetchImpl: otherFetch },
 )
-assert(blocked.status === 403, 'outro salão não envia')
-assert(!calls.some((call) => call.includes('/message/sendText/')), 'outro salão não chega na Evolution')
+assert(blocked.status === 401, 'sessão de outro lugar não envia')
+assert(!calls.some((call) => call.includes('/message/sendText/')), 'sessão inválida não chega na Evolution')
+
+calls.length = 0
+const crossFetch = async (input: string, init?: RequestInit) => {
+  calls.push(`${init?.method || 'GET'} ${input} ${init?.body || ''}`)
+  if (input.endsWith('/rpc/app_whatsapp_autorizar')) return new Response(authBody('salao-a', demoBusiness), { status: 200 })
+  if (input.endsWith('/rpc/app_whatsapp_destino')) return new Response(JSON.stringify({ message: 'Cliente de outro salão' }), { status: 400 })
+  return new Response('não devia', { status: 500 })
+}
+const cross = await handleWhatsappTest(
+  new Request('http://127.0.0.1:8791/enviar', {
+    method: 'POST',
+    headers: { origin: 'https://studioevo-erp.vercel.app' },
+    body: JSON.stringify({ token: 'f'.repeat(64), clientId: 'cli-do-outro', message: 'invasão', number: '5511999999999' }),
+  }),
+  { config: testConfig, fetchImpl: crossFetch },
+)
+assert(cross.status === 403, 'cliente de outro salão não recebe')
+assert(!calls.some((call) => call.includes('/message/sendText/') || call.includes('/rpc/app_whatsapp_registrar')), 'envio cruzado não sai nem grava')
+
+calls.length = 0
+const staffFetch = async (input: string) => {
+  calls.push(input)
+  if (input.endsWith('/rpc/app_whatsapp_autorizar')) return new Response(authBody('salao-real', realBusiness, false), { status: 200 })
+  return new Response('não devia', { status: 500 })
+}
+const staffPair = await handleWhatsappTest(
+  new Request('http://127.0.0.1:8791/parear', {
+    method: 'POST',
+    body: JSON.stringify({ token: 'g'.repeat(64) }),
+  }),
+  { config: testConfig, fetchImpl: staffFetch },
+)
+assert(staffPair.status === 403, 'empregado não pareia')
+assert(!calls.some((call) => call.includes('/instance/')), 'empregado não mexe na Evolution')
 
 const foreign = await handleWhatsappTest(
   new Request('http://127.0.0.1:8791/enviar', {
     method: 'POST',
     headers: { origin: 'https://exemplo.invalid' },
-    body: JSON.stringify({ token: 'c'.repeat(64), noticeRef: 'aviso-3', noticeTitle: 'Sumiu', message: 'não' }),
+    body: JSON.stringify({ token: 'c'.repeat(64), clientId: 'cli-3', message: 'não' }),
   }),
   { config: testConfig, fetchImpl: otherFetch },
 )
-assert(foreign.status === 403, 'origem de fora não chama o teste')
+assert(foreign.status === 403, 'origem de fora não chama o servidor')
 
 calls.length = 0
 const waitingFetch = async (input: string, init?: RequestInit) => {
   calls.push(`${init?.method || 'GET'} ${input}`)
-  if (input.endsWith('/rpc/app_whatsapp_teste_autorizar')) {
-    return new Response(JSON.stringify({ business_id: '11111111-1111-1111-1111-111111111111', user_id: '22222222-2222-2222-2222-222222222222' }), { status: 200 })
-  }
-  if (input.includes('/instance/connectionState/')) {
-    return new Response(JSON.stringify({ instance: { state: 'connecting' } }), { status: 200 })
-  }
-  if (input.endsWith('/rpc/app_whatsapp_teste_registrar')) {
-    return new Response(JSON.stringify({ id: 'log' }), { status: 200 })
-  }
+  if (input.endsWith('/rpc/app_whatsapp_autorizar')) return new Response(authBody('studio-demo-evolua', demoBusiness), { status: 200 })
+  if (input.endsWith('/rpc/app_whatsapp_destino')) return new Response(JSON.stringify({ phone: '11900000000' }), { status: 200 })
+  if (input.includes('/instance/connectionState/')) return new Response(JSON.stringify({ instance: { state: 'connecting' } }), { status: 200 })
+  if (input.endsWith('/rpc/app_whatsapp_registrar')) return new Response(JSON.stringify({ id: 'log' }), { status: 200 })
   return new Response('não devia enviar', { status: 500 })
 }
 const waiting = await handleWhatsappTest(
   new Request('http://127.0.0.1:8791/enviar', {
     method: 'POST',
     headers: { origin: 'http://127.0.0.1:5173', 'content-type': 'application/json' },
-    body: JSON.stringify({ token: 'd'.repeat(64), noticeRef: 'aviso-4', noticeTitle: 'QR', message: 'ainda não' }),
+    body: JSON.stringify({ token: 'd'.repeat(64), clientId: 'cli-4', message: 'ainda não' }),
   }),
   { config: testConfig, fetchImpl: waitingFetch },
 )
 const waitingBody = await waiting.json() as { ok: boolean; error?: string }
-assert(waiting.status === 200 && waitingBody.ok === false && (waitingBody.error || '').includes('QR'), 'sem parear, o teste avisa o QR')
+assert(waiting.status === 200 && waitingBody.ok === false && (waitingBody.error || '').includes('QR'), 'sem parear, o envio avisa o QR')
 assert(!calls.some((call) => call.includes('/message/sendText/')), 'sem parear, a Evolution não recebe envio')
+assert(calls.some((call) => call.includes('connectionState/studioevo-teste')), 'o demo consulta a instância de teste')
 
 console.log('ok')

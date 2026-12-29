@@ -142,6 +142,7 @@ async function main() {
   await db.exec(sqlFile('20261227200000_acesso_tabela.sql'))
   await db.exec(sqlFile('20261228190000_monitor_convites.sql'))
   await db.exec(sqlFile('20261229180000_monitor_gerar_codigo.sql'))
+  await db.exec(sqlFile('20261229210000_whatsapp_fase1.sql'))
 
   const existing = await one(`select status, slug, city, founder, monthly_price_cents from public.businesses where id = '${existingBiz}'`)
   assert(existing.status === 'active', '8 status', String(existing.status))
@@ -675,6 +676,66 @@ async function main() {
   await db.exec(`update public.lab_settings set whatsapp = '' where id = 1`)
   const emptyWa = String((await one(`select public.evolua_whatsapp() as phone`)).phone)
   assert(emptyWa === '', 'whatsapp vazio', emptyWa)
+
+  await db.exec(`
+    insert into public.clients (business_id, id, name, phone, created_at) values
+      ('${bizA}', 'cli-wa-a', 'Ana Whats', '11988887777', '2026-12-29'),
+      ('${bizB}', 'cli-wa-b', 'Bia Whats', '11977776666', '2026-12-29');
+    insert into public.app_users (id, email, password_hash, name, role, team_role, business_id)
+    values ('66666666-6666-4666-8666-666666666666', 'emp-wa@salao.test', 'nao-entra', 'Emp', 'equipe', 'employee', '${bizA}');
+    insert into public.members (user_id, business_id, role, email, name)
+    values ('66666666-6666-4666-8666-666666666666', '${bizA}', 'employee', 'emp-wa@salao.test', 'Emp');
+  `)
+  const tokenEmp = String((await one(`select public.app_issue_session('66666666-6666-4666-8666-666666666666') as token`)).token)
+  function asList(value: unknown) {
+    if (typeof value === 'string') return JSON.parse(value) as Record<string, unknown>[]
+    return Array.isArray(value) ? value as Record<string, unknown>[] : []
+  }
+  const modelsA = asList((await one(`select public.app_whatsapp_modelos('${tokenA}') as doc`)).doc)
+  const modelsB = asList((await one(`select public.app_whatsapp_modelos('${tokenB}') as doc`)).doc)
+  assert(modelsA.length === 5 && modelsB.length === 5, 'cinco modelos em cada salão', `${modelsA.length} ${modelsB.length}`)
+  const names = modelsA.map((item) => String(item.name)).sort()
+  assert(names.join('|') === ['Aniversário', 'Confirmação de horário', 'Lembrete', 'Pós-atendimento', 'Retorno'].sort().join('|'), 'modelos padrão', names.join('|'))
+  await one(`select public.app_whatsapp_modelos('${tokenA}')`)
+  assert(Number((await one(`select count(*)::int as n from public.whatsapp_templates where business_id = '${bizA}'`)).n) === 5, 'a segunda leitura não duplica')
+  const idB = String(modelsB[0]?.id)
+  await expectFail('whatsapp modelo alheio', 'anon', null, `select public.app_whatsapp_modelo_salvar('${tokenA}', '${idB}', 'Invadido', 'não')`, /outro salão/)
+  await expectFail('whatsapp cliente alheio', 'anon', null, `select public.app_whatsapp_destino('${tokenA}', 'cli-wa-b')`, /outro salão/)
+  await expectFail('whatsapp historico alheio', 'anon', null, `select public.app_whatsapp_mensagens('${tokenA}', 'cli-wa-b')`, /outro salão/)
+  await expectFail('whatsapp envio alheio', 'anon', null, `select public.app_whatsapp_registrar('${tokenA}', 'cli-wa-b', 'out', 'invasão', 'enviada', '')`, /outro salão/)
+  await one(`select public.app_whatsapp_registrar('${tokenA}', 'cli-wa-a', 'out', 'oi do A', 'enviada', '')`)
+  const ownHistory = asList((await one(`select public.app_whatsapp_mensagens('${tokenA}', 'cli-wa-a') as doc`)).doc)
+  assert(ownHistory.length === 1 && ownHistory[0]?.body === 'oi do A', 'histórico do próprio cliente', JSON.stringify(ownHistory))
+  await expectFail('whatsapp historico invertido', 'anon', null, `select public.app_whatsapp_mensagens('${tokenB}', 'cli-wa-a')`, /outro salão/)
+  assert(Number((await one(`select count(*)::int as n from public.whatsapp_messages where business_id = '${bizB}'`)).n) === 0, 'o outro salão não ganhou a mensagem')
+  const authA = asDoc((await one(`select public.app_whatsapp_autorizar('${tokenA}') as doc`)).doc)
+  const authB = asDoc((await one(`select public.app_whatsapp_autorizar('${tokenB}') as doc`)).doc)
+  const authEmp = asDoc((await one(`select public.app_whatsapp_autorizar('${tokenEmp}') as doc`)).doc)
+  assert(authA.can_manage === true && authEmp.can_manage === false, 'empregado não administra o WhatsApp', JSON.stringify({ authA, authEmp }))
+  assert(String(authA.instance_name).startsWith('sevo-') && String(authB.instance_name).startsWith('sevo-') && authA.instance_name !== authB.instance_name, 'instância por salão', `${authA.instance_name} ${authB.instance_name}`)
+  await one(`select public.app_whatsapp_definir_conexao('${tokenA}', 'connected', '+55 (11) 99999-0000')`)
+  await expectFail('whatsapp definir empregado', 'anon', null, `select public.app_whatsapp_definir_conexao('${tokenEmp}', 'connected', '5511888880000')`, /permissão/)
+  const linkA = asDoc((await one(`select public.app_whatsapp_conexao('${tokenA}') as doc`)).doc)
+  const linkB = asDoc((await one(`select public.app_whatsapp_conexao('${tokenB}') as doc`)).doc)
+  assert(linkA.connected_number === '5511999990000' && linkA.state === 'connected', 'número do próprio salão', JSON.stringify(linkA))
+  assert(linkB.connected_number === '' && linkB.state === 'disconnected', 'o outro salão não vê a conexão', JSON.stringify(linkB))
+  await asRole('anon', null, async () => {
+    const seen = asDoc((await one(`select public.app_whatsapp_conexao('${tokenA}') as doc`)).doc)
+    assert(seen.connected_number === '5511999990000' && seen.instance_name === authA.instance_name, 'anon com token só lê o próprio salão', JSON.stringify(seen))
+  })
+  await expectFail('whatsapp tabela anon', 'anon', null, 'select * from public.whatsapp_messages', /permission denied/i)
+  await expectFail('whatsapp tabela auth', 'authenticated', USER_A, 'select * from public.whatsapp_connections', /permission denied/i)
+  await expectFail('whatsapp modelos internos', 'anon', null, `select public.app_whatsapp_contexto('${tokenA}')`, /permission denied/i)
+  const slugBefore = (await one(`select slug from public.businesses where id = '${bizA}'`)).slug
+  await db.exec(`update public.businesses set slug = 'studio-demo-evolua' where id = '${bizA}'`)
+  const demoAuth = asDoc((await one(`select public.app_whatsapp_autorizar('${tokenA}') as doc`)).doc)
+  assert(demoAuth.instance_name === 'studioevo-teste', 'demo fica em studioevo-teste', String(demoAuth.instance_name))
+  const slugSql = typeof slugBefore === 'string' ? `'${slugBefore.replace(/'/g, "''")}'` : 'null'
+  await db.exec(`update public.businesses set slug = ${slugSql} where id = '${bizA}'`)
+  const restored = asDoc((await one(`select public.app_whatsapp_autorizar('${tokenA}') as doc`)).doc)
+  assert(String(restored.instance_name).startsWith('sevo-') && restored.instance_name !== 'studioevo-teste', 'ao sair do demo a instância volta', String(restored.instance_name))
+  pass('whatsapp não vaza entre salões e o demo fica na instância de teste')
+
   await renderUi()
   pass('5 tela de teste vencido mostra o botão de contato e #agendar sem slug não expõe salão')
 

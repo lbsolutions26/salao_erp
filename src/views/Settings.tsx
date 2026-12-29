@@ -5,6 +5,7 @@ import { accessRoleLabel, fmtMin } from '../format'
 import { loadLogoFile, type LogoSource } from '../logo'
 import { clearSupabaseConfig, saveSupabaseConfig } from '../supabase'
 import { useStore } from '../store'
+import { WhatsappSettings } from '../components/WhatsappSettings'
 import { showsSupabaseDevSections, slugOk } from '../trial'
 
 export function Settings() {
@@ -184,6 +185,7 @@ export function Settings() {
       ) : null}
       <h2>Acesso ao salão</h2>
       <AccessPanel />
+      <WhatsappSettings />
       {showSupabaseDev ? (
         <>
           <h2>Supabase</h2>

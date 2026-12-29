@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DocumentDesk } from '../components/DocumentDesk'
+import { WhatsappClient } from '../components/WhatsappClient'
 import { MediaGallery } from '../components/MediaGallery'
 import { Drawer, Field } from '../components/ui'
 import { dayLabel, digits, firstName, initials, money, PAY_LABEL, PAY_ORDER, STATUS_LABEL, todayStr } from '../format'
@@ -143,6 +144,7 @@ export function Clients() {
             </label>
           </div>
         </fieldset>
+        <WhatsappClient client={selected} />
         <h3>Fotos e vídeos</h3>
         <p className="muted">Referências do cliente. Os arquivos do atendimento ficam em cada visita.</p>
         <MediaGallery ownerKind="client" ownerId={selected.id} />

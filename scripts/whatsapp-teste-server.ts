@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { handleWhatsappTest, type WhatsappTestLog } from '../supabase/functions/whatsapp-teste/handler.ts'
+import { handleWhatsappTest, type WhatsappSendLog } from '../supabase/functions/whatsapp-teste/handler.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -71,13 +71,13 @@ const logClient = await openLog().catch((error: unknown) => {
   return null
 })
 
-async function onLog(row: WhatsappTestLog) {
+async function onLog(row: WhatsappSendLog) {
   if (!logClient) throw new Error('sem tabela local')
   await logClient.query(
     `insert into studioevo.whatsapp_test_log
       (business_id, user_id, notice_ref, notice_title, message, status, detail)
      values ($1, $2, $3, $4, $5, $6, $7)`,
-    [row.businessId, row.userId, row.noticeRef, row.noticeTitle, row.message, row.status, row.detail],
+    [row.businessId, row.userId, row.clientId, 'envio', row.message, row.status === 'enviada' ? 'ok' : 'erro', row.detail],
   )
 }
 
@@ -131,5 +131,5 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
 server.listen(port, '127.0.0.1', () => {
   const address = server.address()
   const bound = address && typeof address === 'object' ? `${address.address}:${address.port}` : String(address)
-  console.log(`whatsapp-teste ouvindo em http://${bound}`)
+  console.log(`whatsapp ouvindo em http://${bound}`)
 })
