@@ -648,6 +648,19 @@ function asRows<T>(value: unknown) {
   return Array.isArray(value) ? value as T[] : []
 }
 
+export async function createMonitorInvite(name: string, expiresOn: string) {
+  if (!getSupabase()) return { error: 'Supabase sem configuração', code: '' }
+  try {
+    const data = await withToken<string>('app_monitor_create_invite', {
+      p_prospect_name: name,
+      p_expires_on: expiresOn,
+    })
+    return { error: null, code: String(data ?? '') }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : 'Não consegui gerar o código', code: '' }
+  }
+}
+
 export async function loadPilotMonitor() {
   if (!getSupabase()) return { error: 'Supabase sem configuração', data: null as PilotMonitor | null }
   try {

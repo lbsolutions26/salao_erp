@@ -141,6 +141,7 @@ async function main() {
   await db.exec(sqlFile('20261223180000_trial_30_dias.sql'))
   await db.exec(sqlFile('20261227200000_acesso_tabela.sql'))
   await db.exec(sqlFile('20261228190000_monitor_convites.sql'))
+  await db.exec(sqlFile('20261229180000_monitor_gerar_codigo.sql'))
 
   const existing = await one(`select status, slug, city, founder, monthly_price_cents from public.businesses where id = '${existingBiz}'`)
   assert(existing.status === 'active', '8 status', String(existing.status))
@@ -518,6 +519,159 @@ async function main() {
   assert(definer.prosecdef === true, 'monitor security definer')
   pass('painel do administrador só abre para evolualab.gestao@gmail.com')
 
+  await db.exec(`
+    create temp table invite_before as
+    select code, used_at, prospect_name, expires_at, used_by_business_id, created_by
+    from public.trial_invites;
+    create temp table biz_before as
+    select id, name, status, founder, monthly_price_cents, trial_ends_at, slug
+    from public.businesses;
+  `)
+  const invitesBefore = Number((await one('select count(*)::int as n from invite_before')).n)
+  const bizBefore = Number((await one('select count(*)::int as n from biz_before')).n)
+  const codeNew = String((await one(`
+    select public.app_monitor_create_invite(
+      '${tokenOps}',
+      'Cliente Novo',
+      (timezone('America/Sao_Paulo', now()))::date + 14
+    ) as code
+  `)).code)
+  const codeToday = String((await one(`
+    select public.app_monitor_create_invite(
+      '${tokenOps}',
+      'Cliente Hoje',
+      (timezone('America/Sao_Paulo', now()))::date
+    ) as code
+  `)).code)
+  const codeAlphabet = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/
+  assert(codeAlphabet.test(codeNew) && codeAlphabet.test(codeToday) && codeNew !== codeToday, 'formato do código novo', `${codeNew} ${codeToday}`)
+  const savedNew = await one(`
+    select
+      used_at is null as open,
+      prospect_name,
+      prospect_whatsapp,
+      created_by,
+      expires_at = (((timezone('America/Sao_Paulo', now()))::date + 15)::timestamp at time zone 'America/Sao_Paulo') as expiry_ok
+    from public.trial_invites
+    where code = '${codeNew}'
+  `)
+  assert(
+    savedNew.open === true && savedNew.prospect_name === 'Cliente Novo' && savedNew.prospect_whatsapp === '' && savedNew.created_by === 'evolualab.gestao@gmail.com' && savedNew.expiry_ok === true,
+    'código novo sem uso e com validade',
+    JSON.stringify(savedNew),
+  )
+  const afterCreate = Number((await one('select count(*)::int as n from public.trial_invites')).n)
+  assert(afterCreate === invitesBefore + 2, 'administrador cria uma linha por chamada', `${invitesBefore} -> ${afterCreate}`)
+  const listed = asDoc((await one(`select public.app_monitor_pilot('${tokenOps}') as doc`)).doc).invites as Array<Record<string, unknown>>
+  const listedNew = listed.find((row) => row.code === codeNew)
+  const listedToday = listed.find((row) => row.code === codeToday)
+  assert(listedNew?.status === 'não usado' && listedNew.prospect_name === 'Cliente Novo' && !listedNew.used_at, 'lista mostra o código novo', JSON.stringify(listedNew))
+  assert(listedToday?.status === 'não usado' && !listedToday.used_at, 'lista mostra o código de hoje', JSON.stringify(listedToday))
+  const untouched = Number((await one(`
+    select count(*)::int as n
+    from invite_before as before
+    join public.trial_invites as invite on invite.code = before.code
+    where before.used_at is not distinct from invite.used_at
+      and before.prospect_name is not distinct from invite.prospect_name
+      and before.expires_at is not distinct from invite.expires_at
+      and before.used_by_business_id is not distinct from invite.used_by_business_id
+      and before.created_by is not distinct from invite.created_by
+  `)).n)
+  assert(untouched === invitesBefore, 'códigos antigos permanecem iguais', `${untouched} de ${invitesBefore}`)
+  await expectFail('gerar sem sessão', 'anon', null, `select public.app_monitor_create_invite('curto', 'Nao', (timezone('America/Sao_Paulo', now()))::date + 1)`, /Sessão inválida/)
+  await expectFail('gerar salão piloto', 'anon', null, `select public.app_monitor_create_invite('${tokenA}', 'Nao', (timezone('America/Sao_Paulo', now()))::date + 1)`, /Sem permissão/)
+  await expectFail('gerar outro operador', 'anon', null, `select public.app_monitor_create_invite('${tokenOther}', 'Nao', (timezone('America/Sao_Paulo', now()))::date + 1)`, /Sem permissão/)
+  await expectFail('gerar sem nome', 'anon', null, `select public.app_monitor_create_invite('${tokenOps}', '   ', (timezone('America/Sao_Paulo', now()))::date + 1)`, /Informe o nome/)
+  await expectFail('gerar data passada', 'anon', null, `select public.app_monitor_create_invite('${tokenOps}', 'Ontem', (timezone('America/Sao_Paulo', now()))::date - 1)`, /validade/)
+  const afterReject = Number((await one('select count(*)::int as n from public.trial_invites')).n)
+  assert(afterReject === afterCreate, 'recusa não cria código', `${afterCreate} -> ${afterReject}`)
+  await db.exec(`
+    insert into public.trial_invites (code, prospect_name, expires_at, created_by)
+    values ('COLL-IDE1', 'Colisao', now() + interval '14 days', 'teste');
+    create or replace function public.trial_make_code()
+    returns text
+    language plpgsql
+    volatile
+    set search_path = public
+    as $fn$
+    declare
+      draw int;
+    begin
+      create temp table if not exists trial_code_draws (n int not null);
+      insert into trial_code_draws (n)
+      select 0
+      where not exists (select 1 from trial_code_draws);
+      update trial_code_draws set n = n + 1 returning n into draw;
+      if draw = 1 then
+        return 'COLL-IDE1';
+      elsif draw = 2 then
+        return 'RACE-CD01';
+      end if;
+      return 'FRESH-OK22';
+    end;
+    $fn$;
+    create or replace function public.trial_invite_test_race()
+    returns trigger
+    language plpgsql
+    as $fn$
+    begin
+      if new.code = 'RACE-CD01' then
+        raise unique_violation using message = 'duplicate key value';
+      end if;
+      return new;
+    end;
+    $fn$;
+    create trigger trial_invite_test_race
+    before insert on public.trial_invites
+    for each row
+    execute function public.trial_invite_test_race();
+  `)
+  const codeFresh = String((await one(`
+    select public.app_monitor_create_invite(
+      '${tokenOps}',
+      'Cliente Colisao',
+      (timezone('America/Sao_Paulo', now()))::date + 14
+    ) as code
+  `)).code)
+  assert(codeFresh === 'FRESH-OK22', 'colisao gera outro código', codeFresh)
+  const raceCount = Number((await one(`select count(*)::int as n from public.trial_invites where code = 'RACE-CD01'`)).n)
+  const planted = Number((await one(`select count(*)::int as n from public.trial_invites where code = 'COLL-IDE1'`)).n)
+  const freshRow = await one(`select used_at is null as open, prospect_name from public.trial_invites where code = 'FRESH-OK22'`)
+  assert(raceCount === 0 && planted === 1 && freshRow.open === true && freshRow.prospect_name === 'Cliente Colisao', 'só o código livre entra', JSON.stringify(freshRow))
+  await db.exec(`
+    drop trigger trial_invite_test_race on public.trial_invites;
+    drop function public.trial_invite_test_race();
+  `)
+  await db.exec(sqlFile('20261223180000_trial_30_dias.sql').match(/create or replace function public\.trial_make_code\(\)[\s\S]*?revoke all on function public\.trial_make_code\(\) from public, anon, authenticated;/)?.[0] ?? '')
+  const stillUntouched = Number((await one(`
+    select count(*)::int as n
+    from invite_before as before
+    join public.trial_invites as invite on invite.code = before.code
+    where before.used_at is not distinct from invite.used_at
+      and before.prospect_name is not distinct from invite.prospect_name
+      and before.expires_at is not distinct from invite.expires_at
+      and before.used_by_business_id is not distinct from invite.used_by_business_id
+      and before.created_by is not distinct from invite.created_by
+  `)).n)
+  const bizSame = Number((await one(`
+    select count(*)::int as n
+    from biz_before as before
+    join public.businesses as business on business.id = before.id
+    where before.name is not distinct from business.name
+      and before.status is not distinct from business.status
+      and before.founder is not distinct from business.founder
+      and before.monthly_price_cents is not distinct from business.monthly_price_cents
+      and before.trial_ends_at is not distinct from business.trial_ends_at
+      and before.slug is not distinct from business.slug
+  `)).n)
+  const bizNow = Number((await one('select count(*)::int as n from public.businesses')).n)
+  assert(stillUntouched === invitesBefore && bizSame === bizBefore && bizNow === bizBefore, 'salões e códigos antigos intactos', `${stillUntouched}/${invitesBefore} salões ${bizSame}/${bizBefore}`)
+  const definerCreate = await one(`select prosecdef from pg_proc where proname = 'app_monitor_create_invite'`)
+  assert(definerCreate.prosecdef === true, 'gerar código é security definer')
+  const acl = String((await one(`select proacl::text as acl from pg_proc where proname = 'app_monitor_create_invite'`)).acl)
+  assert(!/(^|\{|,)=X\//.test(acl), 'público não executa a geração', acl)
+  pass('administrador gera código e as outras sessões não')
+
   await db.exec(`update public.lab_settings set whatsapp = '' where id = 1`)
   const emptyWa = String((await one(`select public.evolua_whatsapp() as phone`)).phone)
   assert(emptyWa === '', 'whatsapp vazio', emptyWa)
@@ -577,6 +731,35 @@ async function renderUi() {
   assert(active === '', 'faixa oculta no active', active)
   const ask = renderToStaticMarkup(react.createElement(BookingAsk))
   assert(ask.includes('Peça o link do salão') && !ask.includes('Corte exclusivo') && !ask.includes('Profissional'), '4 sem slug', ask)
+  const { MonitorInviteForm, inviteExpiryDefault } = await import('../src/views/Monitor.tsx')
+  assert(inviteExpiryDefault(new Date('2026-12-29T15:00:00Z')) === '2027-01-12', 'validade padrão em 14 dias')
+  assert(inviteExpiryDefault(new Date('2026-12-30T02:30:00Z')) === '2027-01-12', 'ainda é 29 de dezembro em São Paulo')
+  const shown = renderToStaticMarkup(react.createElement(MonitorInviteForm, {
+    visible: true,
+    prospect: 'Salao Novo',
+    expiresOn: '2027-01-12',
+    minDate: '2026-12-29',
+    busy: false,
+    created: '',
+    error: '',
+    onProspect: () => {},
+    onExpires: () => {},
+    onSubmit: () => {},
+  }))
+  assert(shown.includes('Gerar código') && shown.includes('Cliente') && shown.includes('type="date"') && shown.includes('value="Salao Novo"') && shown.includes('value="2027-01-12"'), 'formulário do administrador', shown)
+  const hidden = renderToStaticMarkup(react.createElement(MonitorInviteForm, {
+    visible: false,
+    prospect: 'Salao Novo',
+    expiresOn: '2027-01-12',
+    minDate: '2026-12-29',
+    busy: false,
+    created: '',
+    error: '',
+    onProspect: () => {},
+    onExpires: () => {},
+    onSubmit: () => {},
+  }))
+  assert(hidden === '', 'outra sessão não vê o formulário', hidden)
 }
 
 main().catch((error) => {

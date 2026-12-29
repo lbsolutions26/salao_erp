@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { loadPilotMonitor, type PilotMonitor } from '../remote'
+import { addDays } from '../format'
+import { createMonitorInvite, isPilotMonitor, loadPilotMonitor, type PilotMonitor } from '../remote'
+import { useStore } from '../store'
 
 function whenLabel(value: string | null) {
   if (!value) return '—'
@@ -28,23 +30,137 @@ function accountRoleLabel(role: string) {
   return role
 }
 
+export function saoPauloDay(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
+export function inviteExpiryDefault(now = new Date()) {
+  return addDays(saoPauloDay(now), 14)
+}
+
+export function MonitorInviteForm(props: {
+  visible: boolean
+  prospect: string
+  expiresOn: string
+  minDate: string
+  busy: boolean
+  created: string
+  error: string
+  onProspect: (value: string) => void
+  onExpires: (value: string) => void
+  onSubmit: () => void
+}) {
+  if (!props.visible) return null
+  return (
+    <form
+      className="invite-create"
+      onSubmit={(event) => {
+        event.preventDefault()
+        props.onSubmit()
+      }}
+    >
+      <div className="split">
+        <label className="field">
+          <span>Cliente</span>
+          <input
+            value={props.prospect}
+            required
+            autoComplete="off"
+            placeholder="Nome do salão"
+            onChange={(event) => props.onProspect(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>Validade</span>
+          <input
+            type="date"
+            value={props.expiresOn}
+            min={props.minDate}
+            required
+            onChange={(event) => props.onExpires(event.target.value)}
+          />
+        </label>
+      </div>
+      <div className="row">
+        <button type="submit" className="btn primary" disabled={props.busy || !props.prospect.trim() || !props.expiresOn}>
+          Gerar código
+        </button>
+        {props.created ? <strong>Código {props.created}</strong> : null}
+      </div>
+      {props.error ? <p className="warn">{props.error}</p> : null}
+      <p className="muted">O código vale até o fim do dia escolhido e funciona uma vez.</p>
+    </form>
+  )
+}
+
 export function Monitor() {
+  const { session } = useStore()
+  const admin = isPilotMonitor(session?.email)
   const [data, setData] = useState<PilotMonitor | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [prospect, setProspect] = useState('')
+  const [expiresOn, setExpiresOn] = useState(() => inviteExpiryDefault())
+  const [minDate] = useState(() => saoPauloDay())
+  const [busy, setBusy] = useState(false)
+  const [created, setCreated] = useState('')
+  const [formError, setFormError] = useState('')
 
   useEffect(() => {
     let live = true
     void loadPilotMonitor().then((result) => {
       if (!live) return
       setLoading(false)
-      setError(result.error ?? '')
-      setData(result.data)
+      if (result.data) {
+        setData(result.data)
+        setError('')
+        return
+      }
+      setError(result.error || 'Não consegui ler o painel do administrador.')
+      setData(null)
     })
     return () => {
       live = false
     }
   }, [])
+
+  async function generate() {
+    if (!admin) return
+    const name = prospect.trim()
+    if (!name) {
+      setFormError('Informe o nome do cliente')
+      return
+    }
+    if (!expiresOn) {
+      setFormError('Informe a data de validade')
+      return
+    }
+    setBusy(true)
+    setFormError('')
+    setCreated('')
+    const result = await createMonitorInvite(name, expiresOn)
+    if (result.error || !result.code) {
+      setBusy(false)
+      setFormError(result.error || 'Não consegui gerar o código')
+      return
+    }
+    setCreated(result.code)
+    setProspect('')
+    setExpiresOn(inviteExpiryDefault())
+    const fresh = await loadPilotMonitor()
+    setBusy(false)
+    if (fresh.data) {
+      setData(fresh.data)
+      setError('')
+      return
+    }
+    setFormError(fresh.error || 'O código foi gerado, mas a lista não atualizou.')
+  }
 
   if (loading) {
     return (
@@ -73,6 +189,18 @@ export function Monitor() {
         ou o aviso do dia 25 e do dia 29.
       </p>
       <h3>Códigos ({data.invites.length})</h3>
+      <MonitorInviteForm
+        visible={admin}
+        prospect={prospect}
+        expiresOn={expiresOn}
+        minDate={minDate}
+        busy={busy}
+        created={created}
+        error={formError}
+        onProspect={setProspect}
+        onExpires={setExpiresOn}
+        onSubmit={() => void generate()}
+      />
       {data.invites.length ? (
         <div className="table-wrap">
           <table className="pilot-table">
