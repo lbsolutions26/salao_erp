@@ -152,6 +152,19 @@ async function authorize(config: WhatsappTestConfig, fetchImpl: FetchImpl, token
   return { ok: true, auth: { businessId, userId: '' } }
 }
 
+async function readInstanceState(config: WhatsappTestConfig, fetchImpl: FetchImpl) {
+  const base = config.evolutionBaseUrl.replace(/\/$/, '')
+  const instance = encodeURIComponent(config.evolutionInstance.trim())
+  const response = await fetchImpl(`${base}/instance/connectionState/${instance}`, {
+    headers: { apikey: config.evolutionApiKey },
+  })
+  const body = await response.text()
+  if (!response.ok) return ''
+  const parsed = JSON.parse(body) as { instance?: { state?: unknown }; state?: unknown }
+  const raw = parsed.instance?.state ?? parsed.state
+  return typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+}
+
 function evolutionDetail(status: number, body: string, apiKey: string) {
   let message = body
   try {
@@ -307,11 +320,16 @@ export async function handleWhatsappTest(request: Request, deps: WhatsappTestDep
   let sendStatus: 'ok' | 'erro' = 'erro'
   let detail = ''
   try {
-    const outgoing = evolutionSendRequest(config, message)
-    const sent = await fetchImpl(outgoing.url, { method: 'POST', headers: outgoing.headers, body: outgoing.body })
-    const body = await sent.text()
-    detail = evolutionDetail(sent.status, body, config.evolutionApiKey)
-    sendStatus = sent.ok ? 'ok' : 'erro'
+    const state = await readInstanceState(config, fetchImpl)
+    if (state && state !== 'open') {
+      detail = clip(`estado ${state}: aguardando leitura do QR`, 1000)
+    } else {
+      const outgoing = evolutionSendRequest(config, message)
+      const sent = await fetchImpl(outgoing.url, { method: 'POST', headers: outgoing.headers, body: outgoing.body })
+      const body = await sent.text()
+      detail = evolutionDetail(sent.status, body, config.evolutionApiKey)
+      sendStatus = sent.ok ? 'ok' : 'erro'
+    }
   } catch (error) {
     detail = clip(error instanceof Error ? error.message : 'Falha ao chamar a Evolution API', 1000)
   }

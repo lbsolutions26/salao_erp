@@ -189,6 +189,9 @@ const demoFetch = async (input: string, init?: RequestInit) => {
   if (input.endsWith('/rpc/app_whatsapp_teste_autorizar')) {
     return new Response(JSON.stringify({ business_id: '11111111-1111-1111-1111-111111111111', user_id: '22222222-2222-2222-2222-222222222222' }), { status: 200 })
   }
+  if (input.includes('/instance/connectionState/')) {
+    return new Response(JSON.stringify({ instance: { state: 'open' } }), { status: 200 })
+  }
   if (input.includes('/message/sendText/')) {
     return new Response(JSON.stringify({ key: { id: 'msg' } }), { status: 201 })
   }
@@ -244,5 +247,31 @@ const foreign = await handleWhatsappTest(
   { config: testConfig, fetchImpl: otherFetch },
 )
 assert(foreign.status === 403, 'origem de fora não chama o teste')
+
+calls.length = 0
+const waitingFetch = async (input: string, init?: RequestInit) => {
+  calls.push(`${init?.method || 'GET'} ${input}`)
+  if (input.endsWith('/rpc/app_whatsapp_teste_autorizar')) {
+    return new Response(JSON.stringify({ business_id: '11111111-1111-1111-1111-111111111111', user_id: '22222222-2222-2222-2222-222222222222' }), { status: 200 })
+  }
+  if (input.includes('/instance/connectionState/')) {
+    return new Response(JSON.stringify({ instance: { state: 'connecting' } }), { status: 200 })
+  }
+  if (input.endsWith('/rpc/app_whatsapp_teste_registrar')) {
+    return new Response(JSON.stringify({ id: 'log' }), { status: 200 })
+  }
+  return new Response('não devia enviar', { status: 500 })
+}
+const waiting = await handleWhatsappTest(
+  new Request('http://127.0.0.1:8791/enviar', {
+    method: 'POST',
+    headers: { origin: 'http://127.0.0.1:5173', 'content-type': 'application/json' },
+    body: JSON.stringify({ token: 'd'.repeat(64), noticeRef: 'aviso-4', noticeTitle: 'QR', message: 'ainda não' }),
+  }),
+  { config: testConfig, fetchImpl: waitingFetch },
+)
+const waitingBody = await waiting.json() as { ok: boolean; error?: string }
+assert(waiting.status === 200 && waitingBody.ok === false && (waitingBody.error || '').includes('QR'), 'sem parear, o teste avisa o QR')
+assert(!calls.some((call) => call.includes('/message/sendText/')), 'sem parear, a Evolution não recebe envio')
 
 console.log('ok')
